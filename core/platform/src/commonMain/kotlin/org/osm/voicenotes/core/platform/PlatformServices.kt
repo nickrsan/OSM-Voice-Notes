@@ -12,4 +12,5 @@ expect class PlatformServices {
     val backgroundSyncScheduler: BackgroundSyncScheduler
     val secureAuthStorage: SecureAuthStorage
     val settingsStorage: SettingsStorage
+    val tagSuggestionEngine: OnDeviceTagSuggestionEngine
 }

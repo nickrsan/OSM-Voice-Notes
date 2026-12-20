@@ -116,7 +116,19 @@ fun App(
                     },
                     onBackClick = {
                         currentDestination = AppDestination.StagedNotesList
-                    }
+                    },
+                    onRegenerateTagSuggestions = appContainer.noteReviewViewModel::regenerateTagSuggestions,
+                    onSelectPresetBundle = appContainer.noteReviewViewModel::selectPresetBundle,
+                    onToggleSuggestedTag = appContainer.noteReviewViewModel::toggleSuggestedTag,
+                    onAddOrUpdateCustomTag = appContainer.noteReviewViewModel::addOrUpdateCustomTag,
+                    onRemoveSelectedTag = appContainer.noteReviewViewModel::removeSelectedTag,
+                    onSelectTagUploadTargetNewNode = appContainer.noteReviewViewModel::selectTagUploadTargetNewNode,
+                    onSelectTagUploadTargetExistingElement = appContainer.noteReviewViewModel::selectTagUploadTargetExistingElement,
+                    onSelectTagUploadDisposition = appContainer.noteReviewViewModel::selectTagUploadDisposition,
+                    onUploadSelectedTagsClick = {
+                        appContainer.noteReviewViewModel.uploadSelectedTags(isOnline = true)
+                    },
+                    onOpenWikiUrl = onOpenExternalUrl
                 )
             }
 
@@ -140,6 +152,11 @@ fun App(
                     onTogglePostCaptureNotification = appContainer.settingsViewModel::setPostCaptureNotificationEnabled,
                     onUpdateOfflineCacheMegabytes = appContainer.settingsViewModel::setOfflineTileCacheMaxMegabytes,
                     onToggleRetainAudioAfterUpload = appContainer.settingsViewModel::setRetainAudioAfterUpload,
+                    onToggleAiTagSuggestions = appContainer.settingsViewModel::setAiTagSuggestionsEnabled,
+                    onSelectAiModelMode = appContainer.settingsViewModel::setOnDeviceAiModelMode,
+                    onDownloadOptionalAiModel = {
+                        appContainer.settingsViewModel.downloadOptionalMediaPipeModel()
+                    },
                     onBackClick = {
                         currentDestination = AppDestination.StagedNotesList
                     }

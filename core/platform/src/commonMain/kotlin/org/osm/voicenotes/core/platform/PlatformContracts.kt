@@ -4,8 +4,11 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import org.osm.voicenotes.core.model.AppSettings
 import org.osm.voicenotes.core.model.GeoLocation
+import org.osm.voicenotes.core.model.NearbyOsmElement
+import org.osm.voicenotes.core.model.OnDeviceAiModelMode
 import org.osm.voicenotes.core.model.OsmEnvironment
 import org.osm.voicenotes.core.model.OsmUserProfile
+import org.osm.voicenotes.core.model.TagSuggestionBundle
 import org.osm.voicenotes.core.model.VoiceNote
 
 /**
@@ -136,4 +139,35 @@ interface SecureAuthStorage {
 interface SettingsStorage {
     val settings: StateFlow<AppSettings>
     suspend fun updateSettings(transform: (AppSettings) -> AppSettings)
+}
+
+/**
+ * Runtime status of the on-device AI tag suggestion engine (Android AICore / Gemini Nano,
+ * optional downloadable MediaPipe `.task` model, and bundled OSM Preset & Wiki Catalog).
+ */
+data class OnDeviceAiRuntimeStatus(
+    val isSystemAiCoreAvailable: Boolean,
+    val isMediaPipeModelDownloaded: Boolean,
+    val downloadedModelPath: String? = null,
+    val activeBackendName: String
+)
+
+/**
+ * Generates OpenStreetMap `key=value` tag suggestions and `wiki.openstreetmap.org` guidance
+ * from natural-language voice notes 100% on-device.
+ */
+interface OnDeviceTagSuggestionEngine {
+    suspend fun getRuntimeStatus(): OnDeviceAiRuntimeStatus
+
+    /**
+     * Optional hook allowing users in Settings to download/prepare a local quantized
+     * MediaPipe `.task` model file for devices without system-managed AICore / Gemini Nano.
+     */
+    suspend fun downloadOptionalModel(modelIdentifier: String = "gemma-2-2b-it-osm-int4.task"): Result<String>
+
+    suspend fun suggestTags(
+        noteText: String,
+        nearbyElements: List<NearbyOsmElement> = emptyList(),
+        mode: OnDeviceAiModelMode = OnDeviceAiModelMode.AUTO_HYBRID
+    ): Result<List<TagSuggestionBundle>>
 }

@@ -12,12 +12,20 @@ import kotlinx.datetime.Instant
 import org.osm.voicenotes.core.database.VoiceNoteRepository
 import org.osm.voicenotes.core.model.AppSettings
 import org.osm.voicenotes.core.model.GeoLocation
+import org.osm.voicenotes.core.model.NearbyOsmElement
 import org.osm.voicenotes.core.model.NearbyOsmNote
 import org.osm.voicenotes.core.model.NoteStatus
+import org.osm.voicenotes.core.model.OnDeviceAiModelMode
+import org.osm.voicenotes.core.model.OsmElementType
 import org.osm.voicenotes.core.model.OsmEnvironment
+import org.osm.voicenotes.core.model.OsmPresetAndWikiCatalog
 import org.osm.voicenotes.core.model.OsmUserProfile
+import org.osm.voicenotes.core.model.TagChangesetUploadResult
+import org.osm.voicenotes.core.model.TagSuggestionBundle
+import org.osm.voicenotes.core.model.TagUploadTarget
 import org.osm.voicenotes.core.model.VoiceHashtagParser
 import org.osm.voicenotes.core.model.VoiceNote
+import org.osm.voicenotes.core.network.OsmElementApiClient
 import org.osm.voicenotes.core.network.OsmNotesApiClient
 import org.osm.voicenotes.core.network.OsmOAuthClient
 import org.osm.voicenotes.core.platform.AudioFilePlayer
@@ -27,6 +35,8 @@ import org.osm.voicenotes.core.platform.CaptureCue
 import org.osm.voicenotes.core.platform.CaptureNotificationManager
 import org.osm.voicenotes.core.platform.HapticFeedbackController
 import org.osm.voicenotes.core.platform.LocationProvider
+import org.osm.voicenotes.core.platform.OnDeviceAiRuntimeStatus
+import org.osm.voicenotes.core.platform.OnDeviceTagSuggestionEngine
 import org.osm.voicenotes.core.platform.SecureAuthStorage
 import org.osm.voicenotes.core.platform.SettingsStorage
 import org.osm.voicenotes.core.platform.VoiceCaptureEngine
@@ -409,4 +419,122 @@ class InMemoryVoiceNoteRepository : VoiceNoteRepository {
             )
         )
     }
+}
+
+/**
+ * Deterministic fake [OnDeviceTagSuggestionEngine] for testing on-device AI tag suggestions,
+ * model status inspection, and `wiki.openstreetmap.org` guidance without physical NPU/AICore hardware.
+ */
+class FakeOnDeviceTagSuggestionEngine(
+    var runtimeStatus: OnDeviceAiRuntimeStatus = OnDeviceAiRuntimeStatus(
+        isSystemAiCoreAvailable = true,
+        isMediaPipeModelDownloaded = false,
+        downloadedModelPath = null,
+        activeBackendName = "FakeGeminiNanoAiCore+OsmPresetAndWikiCatalog"
+    ),
+    var customResultOverride: Result<List<TagSuggestionBundle>>? = null
+) : OnDeviceTagSuggestionEngine {
+    var suggestTagsInvocations: Int = 0
+        private set
+    var downloadInvocations: Int = 0
+        private set
+
+    override suspend fun getRuntimeStatus(): OnDeviceAiRuntimeStatus = runtimeStatus
+
+    override suspend fun downloadOptionalModel(modelIdentifier: String): Result<String> {
+        downloadInvocations++
+        val path = "/fake/ai_models/$modelIdentifier"
+        runtimeStatus = runtimeStatus.copy(
+            isMediaPipeModelDownloaded = true,
+            downloadedModelPath = path,
+            activeBackendName = "MediaPipe On-Device SLM ($modelIdentifier) + OSM Preset & Wiki Catalog"
+        )
+        return Result.success(path)
+    }
+
+    override suspend fun suggestTags(
+        noteText: String,
+        nearbyElements: List<NearbyOsmElement>,
+        mode: OnDeviceAiModelMode
+    ): Result<List<TagSuggestionBundle>> {
+        suggestTagsInvocations++
+        customResultOverride?.let { return it }
+        return Result.success(
+            OsmPresetAndWikiCatalog.generateTagSuggestionBundles(
+                noteText = noteText,
+                nearbyElements = nearbyElements,
+                modelBackendLabel = runtimeStatus.activeBackendName
+            )
+        )
+    }
+}
+
+/**
+ * Deterministic fake [OsmElementApiClient] for testing nearby `Node`/`Way`/`Relation` queries
+ * and Changeset tag uploads (creating a new point `Node` or attaching tags to an existing element).
+ */
+class FakeOsmElementApiClient : OsmElementApiClient {
+    var nearbyElementsResult: Result<List<NearbyOsmElement>> = Result.success(emptyList())
+    var customUploadResult: Result<TagChangesetUploadResult>? = null
+
+    data class TagChangesetUploadCall(
+        val target: TagUploadTarget,
+        val tagsToApply: Map<String, String>,
+        val changesetComment: String,
+        val accessToken: String,
+        val environment: OsmEnvironment
+    )
+
+    val uploadCalls = mutableListOf<TagChangesetUploadCall>()
+
+    override suspend fun fetchNearbyElements(
+        latitude: Double,
+        longitude: Double,
+        radiusMeters: Double,
+        environment: OsmEnvironment
+    ): Result<List<NearbyOsmElement>> = nearbyElementsResult
+
+    override suspend fun uploadTagChangeset(
+        target: TagUploadTarget,
+        tagsToApply: Map<String, String>,
+        changesetComment: String,
+        accessToken: String,
+        environment: OsmEnvironment
+    ): Result<TagChangesetUploadResult> {
+        uploadCalls.add(
+            TagChangesetUploadCall(
+                target = target,
+                tagsToApply = tagsToApply,
+                changesetComment = changesetComment,
+                accessToken = accessToken,
+                environment = environment
+            )
+        )
+        customUploadResult?.let { return it }
+
+        val (elemType, elemId, newVer, finalTags) = when (target) {
+            is TagUploadTarget.CreateNewNode ->
+                Quadruple(OsmElementType.NODE, 800_100L + uploadCalls.size, 1, tagsToApply)
+            is TagUploadTarget.AttachToExistingElement -> {
+                val merged = target.element.existingTags + tagsToApply
+                Quadruple(
+                    target.element.elementType,
+                    target.element.elementId,
+                    target.element.version + 1,
+                    merged
+                )
+            }
+        }
+        return Result.success(
+            TagChangesetUploadResult(
+                changesetId = 900_000L + uploadCalls.size,
+                elementType = elemType,
+                elementId = elemId,
+                newVersion = newVer,
+                appliedTags = finalTags
+            )
+        )
+    }
+
+    private data class Quadruple<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
 }

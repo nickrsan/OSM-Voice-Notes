@@ -4,8 +4,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import org.osm.voicenotes.core.database.VoiceNoteRepository
+import org.osm.voicenotes.core.network.KtorOsmElementApiClient
 import org.osm.voicenotes.core.network.KtorOsmNotesApiClient
 import org.osm.voicenotes.core.network.OsmAuthManager
+import org.osm.voicenotes.core.network.OsmElementApiClient
 import org.osm.voicenotes.core.network.OsmNotesApiClient
 import org.osm.voicenotes.core.network.OsmOAuthClient
 import org.osm.voicenotes.core.platform.PlatformServices
@@ -25,6 +27,7 @@ class AppContainer(
     val voiceNoteRepository: VoiceNoteRepository,
     val platformServices: PlatformServices,
     val osmNotesApiClient: OsmNotesApiClient = KtorOsmNotesApiClient(),
+    val osmElementApiClient: OsmElementApiClient = KtorOsmElementApiClient(),
     val osmOAuthClient: OsmOAuthClient = OsmAuthManager(
         authStorage = platformServices.secureAuthStorage
     ),
@@ -70,6 +73,9 @@ class AppContainer(
             notificationManager = platformServices.captureNotificationManager,
             settingsStorage = platformServices.settingsStorage,
             syncApprovedNotesUseCase = syncApprovedNotesUseCase,
+            osmElementApiClient = osmElementApiClient,
+            tagSuggestionEngine = platformServices.tagSuggestionEngine,
+            authStorage = platformServices.secureAuthStorage,
             scope = appScope
         )
     }
@@ -93,6 +99,7 @@ class AppContainer(
     val settingsViewModel: SettingsViewModel by lazy {
         SettingsViewModel(
             settingsStorage = platformServices.settingsStorage,
+            tagSuggestionEngine = platformServices.tagSuggestionEngine,
             scope = appScope
         )
     }

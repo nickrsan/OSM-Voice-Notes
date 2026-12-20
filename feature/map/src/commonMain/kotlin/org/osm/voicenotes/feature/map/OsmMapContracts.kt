@@ -3,6 +3,7 @@ package org.osm.voicenotes.feature.map
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import org.osm.voicenotes.core.model.GeoLocation
+import org.osm.voicenotes.core.model.NearbyOsmElement
 import org.osm.voicenotes.core.model.NearbyOsmNote
 import kotlin.math.PI
 import kotlin.math.cos
@@ -16,7 +17,9 @@ data class OsmMapViewportState(
     val refinedLongitude: Double,
     val zoomLevel: Double = 17.5,
     val nearbyOpenNotes: List<NearbyOsmNote> = emptyList(),
-    val selectedNearbyOsmNoteId: Long? = null
+    val selectedNearbyOsmNoteId: Long? = null,
+    val nearbyElements: List<NearbyOsmElement> = emptyList(),
+    val selectedNearbyElementId: Long? = null
 ) {
     /**
      * Generates a valid MapLibre Style JSON specification backed by official OpenStreetMap

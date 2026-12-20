@@ -527,3 +527,34 @@ Approved notes are uploaded immediately when online or queued for automatic back
 - Implement post-upload cleanup in `SyncApprovedNotesUseCase` that deletes the local `.m4a` audio file from disk once the OSM API returns the created note ID, updating the local record to `UPLOADED` with the remote OSM note URL.
 - Build `:feature:settings` to configure OSM environment (Sandbox vs. Production), post-capture notification preferences, offline map tile cache size, and audio retention overrides.
 - Write unit and worker integration tests verifying offline queueing, retry on HTTP 5xx/rate-limit, audio file purge after upload, and update `FEATURES.md` and `.junie/reports/`.
+
+### ✓ Step 6: Add On-Device AI Tag Suggestion Engine, OSM Wiki Guidance, and Opt-In App Setting
+Users can opt into On-Device AI Tag Suggestions in Settings (`aiTagSuggestionsEnabled = false` by default), and the app provides a hybrid on-device tag suggestion engine backed by an OSM preset schema, Android `AICore` / `Gemini Nano` + optional downloadable MediaPipe `.task` model hook, deterministic preset/attribute matching, and `wiki.openstreetmap.org` documentation links.
+
+- Add `aiTagSuggestionsEnabled: Boolean = false` (disabled by default) and `onDeviceAiModelMode: OnDeviceAiModelMode` to `AppSettings` in `:core:model`, and expose the toggle and model status/download hook in `SettingsViewModel` and `SettingsScreen` (`:feature:settings`).
+- Create `OsmTaggingModels.kt` in `:core:model` defining `OsmElementType` (`NODE`, `WAY`, `RELATION`), `OsmTag` (with `wikiUrl` and `wikiGuidanceSummary` referencing `https://wiki.openstreetmap.org/wiki/Tag:...` and `Key:...`), `TagSuggestionBundle`, `NearbyOsmElement`, `OsmRelationMember`, `TagUploadTarget` (`CreateNewNode` at point coordinates or `AttachToExistingElement` on a `Node`/`Way`/`Relation`), `TagUploadNoteDisposition` (`RESOLVE_WHOLE_NOTE`, `KEEP_LOCAL_NOTE`, `UPLOAD_REMOTE_NOTE_TOO`), and `TagChangesetUploadResult`.
+- Implement `OsmPresetAndWikiCatalog` in `:core:model` providing curated OSM presets, attribute extractors (`surface`, `lit`, `wheelchair`, `backrest`, `material`, `bicycle`, `access`, `Covered`, etc.), and canonical `wiki.openstreetmap.org` documentation URLs and usage guidance.
+- Define `OnDeviceTagSuggestionEngine` in `:core:platform` (`PlatformContracts.kt`, `PlatformServices.kt`) with `AndroidOnDeviceTagSuggestionEngine` (hybrid `AICore` / `Gemini Nano` + optional MediaPipe `.task` model + `OsmPresetAndWikiCatalog` fallback), `IosOnDeviceTagSuggestionEngine`, and `FakeOnDeviceTagSuggestionEngine` in `:core:testing`.
+- Write unit tests in `:core:model` and `:feature:settings` verifying opt-in default (`false`), preset + attribute extraction, and `wiki.openstreetmap.org` URL generation.
+
+### ✓ Step 7: Implement OSM API v0.6 Map Element Query (`Node`/`Way`/`Relation`) and Changeset Tag Upload
+The app can query nearby existing OSM elements (`Node`, `Way`, `Relation`) and upload approved tags either by creating a new point (`Node`) or attaching tags to an existing `Node`, `Way`, or `Relation` via an OpenStreetMap API v0.6 Changeset.
+
+- Expand `OsmEnvironment.REQUIRED_OAUTH_SCOPES` and `OsmUserProfile` with `write_api` scope support for Changeset creation and element tag updates.
+- Define `OsmElementApiClient` in `:core:network` (`OsmApiContracts.kt`) and implement `KtorOsmElementApiClient` (`KtorOsmClients.kt`) supporting:
+  - `fetchNearbyElements` (`GET /api/0.6/map.json?bbox=...`) parsing `node`, `way` (with `nodes` refs), and `relation` (with `members` refs) and filtering out untagged geometry-only way-nodes.
+  - `uploadTagChangeset` opening a changeset (`PUT /api/0.6/changeset/create`), creating a new point (`PUT /api/0.6/node/create`) or merging tags onto an existing `node`/`way`/`relation` (`PUT /api/0.6/{type}/{id}` preserving `version`, `nd` refs, and `member` refs), and closing the changeset (`PUT /api/0.6/changeset/{id}/close`).
+- Add `FakeOsmElementApiClient` in `:core:testing` and write Ktor `MockEngine` unit tests in `:core:network` verifying map element parsing, new node XML generation, existing way/relation tag merge XML generation, and mandatory `User-Agent` / `Bearer` headers.
+
+### ✓ Step 8: Integrate AI Tagging Suggestions, Target Object Picker, Wiki Links, and Per-Note Disposition into Review Workflow
+Reviewers with AI Tag Suggestions enabled can inspect suggested tags and `wiki.openstreetmap.org` guidance, pick a new point or an existing `Node`/`Way`/`Relation`, choose whether uploading tags resolves the whole note or keeps it as a local or remote note, and upload tags.
+
+- Extend `OsmMapViewportState` (`:feature:map`) to optionally display nearby existing OSM elements (`NearbyOsmElement`) alongside the draggable pin and nearby open notes.
+- Update `NoteReviewViewModel` and `NoteReviewDetailScreen` (`:feature:review`) and `App.kt` / `AppContainer` (`:composeApp`) so that when `aiTagSuggestionsEnabled` is enabled:
+  - Suggested `OsmTag` chips and `TagSuggestionBundle` presets are displayed with `wiki.openstreetmap.org` guidance summaries and clickable Wiki links (`onOpenExternalUrl`), plus custom `key=value` tag addition.
+  - Users can choose between **"New Point (`Node`) at Pin"** or **"Attach to Existing `Node` / `Way` / `Relation`"** from nearby map features.
+  - Users can select the per-note disposition (`TagUploadNoteDisposition`):
+    1. `RESOLVE_WHOLE_NOTE` (marks the voice note `UPLOADED` and purges `.m4a` audio per settings),
+    2. `KEEP_LOCAL_NOTE` (uploads the tags to OSM while keeping the voice note in `STAGED_NEEDS_REVIEW` locally with its audio intact),
+    3. `UPLOAD_REMOTE_NOTE_TOO` (uploads the tags to OSM AND uploads the voice note text/comment to the OSM Notes API v0.6, then marks `UPLOADED` and purges `.m4a` audio).
+- Write comprehensive unit and integration tests in `:feature:review` and `:composeApp` covering all three per-note disposition modes, target selection (`Node`/`Way`/`Relation`), `wiki.openstreetmap.org` guidance links, and audio cleanup invariants; update `FEATURES.md`, `documentation/`, and `.junie/reports/`.

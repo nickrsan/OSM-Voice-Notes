@@ -12,15 +12,25 @@ import kotlinx.datetime.Clock
 import org.osm.voicenotes.core.database.VoiceNoteRepository
 import org.osm.voicenotes.core.model.CardinalDirection
 import org.osm.voicenotes.core.model.GeoLocation
+import org.osm.voicenotes.core.model.NearbyOsmElement
 import org.osm.voicenotes.core.model.NearbyOsmNote
 import org.osm.voicenotes.core.model.NoteStatus
 import org.osm.voicenotes.core.model.OsmEnvironment
+import org.osm.voicenotes.core.model.OsmPresetAndWikiCatalog
+import org.osm.voicenotes.core.model.OsmTag
+import org.osm.voicenotes.core.model.TagChangesetUploadResult
+import org.osm.voicenotes.core.model.TagSuggestionBundle
+import org.osm.voicenotes.core.model.TagUploadNoteDisposition
+import org.osm.voicenotes.core.model.TagUploadTarget
 import org.osm.voicenotes.core.model.VoiceHashtagParser
 import org.osm.voicenotes.core.model.VoiceNote
+import org.osm.voicenotes.core.network.OsmElementApiClient
 import org.osm.voicenotes.core.network.OsmNotesApiClient
 import org.osm.voicenotes.core.platform.AudioFilePlayer
 import org.osm.voicenotes.core.platform.AudioPlaybackState
 import org.osm.voicenotes.core.platform.CaptureNotificationManager
+import org.osm.voicenotes.core.platform.OnDeviceTagSuggestionEngine
+import org.osm.voicenotes.core.platform.SecureAuthStorage
 import org.osm.voicenotes.core.platform.SettingsStorage
 import org.osm.voicenotes.core.platform.VoiceCaptureEngine
 
@@ -149,6 +159,14 @@ data class NoteReviewDetailUiState(
     val isLoadingNearbyNotes: Boolean = false,
     val targetExistingOsmNoteId: Long? = null,
     val audioPlaybackState: AudioPlaybackState = AudioPlaybackState(),
+    val aiTagSuggestionsEnabled: Boolean = false,
+    val isLoadingTagSuggestions: Boolean = false,
+    val tagSuggestionBundles: List<TagSuggestionBundle> = emptyList(),
+    val selectedTags: Map<String, String> = emptyMap(),
+    val nearbyOsmElements: List<NearbyOsmElement> = emptyList(),
+    val selectedTagUploadTarget: TagUploadTarget? = null,
+    val selectedTagUploadDisposition: TagUploadNoteDisposition = TagUploadNoteDisposition.RESOLVE_WHOLE_NOTE,
+    val lastTagChangesetResult: TagChangesetUploadResult? = null,
     val isSubmitting: Boolean = false,
     val lastSyncOutcome: SyncOutcome? = null,
     val isDiscarded: Boolean = false,
@@ -167,6 +185,9 @@ data class NoteReviewDetailUiState(
  * - Accessible 5-meter cardinal pin nudges (`nudgePin`)
  * - Nearby open OSM notes duplicate check & "Comment on Existing Note #ID" toggle (`selectTargetExistingOsmNote`)
  * - Audio playback & scrubbing (`toggleAudioPlayback`, `seekAudio`)
+ * - Optional On-Device AI Tagging Suggestions with `wiki.openstreetmap.org` guidance,
+ *   target selection (`CreateNewNode` vs. `AttachToExistingElement` on `Node`/`Way`/`Relation`),
+ *   and per-note disposition (`RESOLVE_WHOLE_NOTE`, `KEEP_LOCAL_NOTE`, `UPLOAD_REMOTE_NOTE_TOO`)
  * - Online/offline approval (`approveAndUpload`) & note discard (`discardNote`)
  */
 class NoteReviewViewModel(
@@ -177,6 +198,9 @@ class NoteReviewViewModel(
     private val notificationManager: CaptureNotificationManager,
     private val settingsStorage: SettingsStorage,
     private val syncApprovedNotesUseCase: SyncApprovedNotesUseCase,
+    private val osmElementApiClient: OsmElementApiClient? = null,
+    private val tagSuggestionEngine: OnDeviceTagSuggestionEngine? = null,
+    private val authStorage: SecureAuthStorage? = null,
     private val clock: Clock = Clock.System,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 ) {
@@ -189,14 +213,39 @@ class NoteReviewViewModel(
                 _uiState.value = _uiState.value.copy(audioPlaybackState = playback)
             }
         }
+        scope.launch {
+            settingsStorage.settings.collect { settings ->
+                val previousEnabled = _uiState.value.aiTagSuggestionsEnabled
+                _uiState.value = _uiState.value.copy(
+                    aiTagSuggestionsEnabled = settings.aiTagSuggestionsEnabled
+                )
+                if (!previousEnabled && settings.aiTagSuggestionsEnabled && _uiState.value.note != null) {
+                    refreshAiTagSuggestionsAndNearbyElements(
+                        noteText = _uiState.value.editedText,
+                        latitude = _uiState.value.refinedLatitude,
+                        longitude = _uiState.value.refinedLongitude
+                    )
+                } else if (!settings.aiTagSuggestionsEnabled) {
+                    _uiState.value = _uiState.value.copy(
+                        tagSuggestionBundles = emptyList(),
+                        selectedTags = emptyMap(),
+                        nearbyOsmElements = emptyList(),
+                        isLoadingTagSuggestions = false
+                    )
+                }
+            }
+        }
     }
 
     /**
-     * Loads a staged voice note by [noteId] and triggers a nearby open OSM notes query within 150m.
+     * Loads a staged voice note by [noteId], triggers a nearby open OSM notes query within 150m,
+     * and (if `aiTagSuggestionsEnabled == true`) generates on-device AI tag suggestions and queries
+     * nearby OSM `Node`/`Way`/`Relation` elements.
      */
     fun loadNote(noteId: String) {
         scope.launch {
             val loaded = repository.getNoteById(noteId) ?: return@launch
+            val settings = settingsStorage.settings.value
             val offset = GeoLocation.distanceMetersBetween(
                 lat1 = loaded.capturedLocation.latitude,
                 lon1 = loaded.capturedLocation.longitude,
@@ -212,11 +261,25 @@ class NoteReviewViewModel(
                 extractedHashtags = VoiceHashtagParser.extractHashtags(loaded.editedText),
                 targetExistingOsmNoteId = loaded.targetExistingOsmNoteId,
                 audioPlaybackState = audioFilePlayer.playbackState.value,
-                isLoadingNearbyNotes = !loaded.requiresManualPinPlacement
+                aiTagSuggestionsEnabled = settings.aiTagSuggestionsEnabled,
+                selectedTagUploadTarget = TagUploadTarget.CreateNewNode(
+                    latitude = loaded.refinedLatitude,
+                    longitude = loaded.refinedLongitude
+                ),
+                selectedTagUploadDisposition = TagUploadNoteDisposition.RESOLVE_WHOLE_NOTE,
+                isLoadingNearbyNotes = !loaded.requiresManualPinPlacement,
+                isLoadingTagSuggestions = settings.aiTagSuggestionsEnabled
             )
 
             if (!loaded.requiresManualPinPlacement) {
                 refreshNearbyOpenNotes(loaded.refinedLatitude, loaded.refinedLongitude)
+            }
+            if (settings.aiTagSuggestionsEnabled) {
+                refreshAiTagSuggestionsAndNearbyElements(
+                    noteText = loaded.editedText,
+                    latitude = loaded.refinedLatitude,
+                    longitude = loaded.refinedLongitude
+                )
             }
         }
     }
@@ -238,11 +301,17 @@ class NoteReviewViewModel(
             refinedLongitude = newLongitude,
             updatedAt = clock.now()
         )
+        val updatedTarget = when (val currentTarget = _uiState.value.selectedTagUploadTarget) {
+            is TagUploadTarget.CreateNewNode, null ->
+                TagUploadTarget.CreateNewNode(latitude = newLatitude, longitude = newLongitude)
+            is TagUploadTarget.AttachToExistingElement -> currentTarget
+        }
         _uiState.value = _uiState.value.copy(
             note = updatedNote,
             refinedLatitude = newLatitude,
             refinedLongitude = newLongitude,
-            pinOffsetMeters = offset
+            pinOffsetMeters = offset,
+            selectedTagUploadTarget = updatedTarget
         )
         scope.launch {
             repository.updateRefinedLocation(
@@ -447,5 +516,294 @@ class NoteReviewViewModel(
                 isLoadingNearbyNotes = false
             )
         }
+    }
+
+    /**
+     * Re-runs on-device AI tag suggestion generation and refreshes nearby OSM elements.
+     */
+    fun regenerateTagSuggestions() {
+        if (!settingsStorage.settings.value.aiTagSuggestionsEnabled) return
+        scope.launch {
+            refreshAiTagSuggestionsAndNearbyElements(
+                noteText = _uiState.value.editedText,
+                latitude = _uiState.value.refinedLatitude,
+                longitude = _uiState.value.refinedLongitude
+            )
+        }
+    }
+
+    /**
+     * Selects all tags from a suggested [TagSuggestionBundle] preset.
+     */
+    fun selectPresetBundle(bundle: TagSuggestionBundle) {
+        _uiState.value = _uiState.value.copy(
+            selectedTags = bundle.suggestedTags.associate { it.key to it.value }
+        )
+    }
+
+    /**
+     * Toggles an individual suggested [OsmTag] on or off in the reviewer's selection.
+     */
+    fun toggleSuggestedTag(tag: OsmTag) {
+        val updated = _uiState.value.selectedTags.toMutableMap()
+        if (updated[tag.key] == tag.value) {
+            updated.remove(tag.key)
+        } else {
+            updated[tag.key] = tag.value
+        }
+        _uiState.value = _uiState.value.copy(selectedTags = updated)
+    }
+
+    /**
+     * Adds or updates a custom `key=value` tag in the reviewer's selection.
+     */
+    fun addOrUpdateCustomTag(key: String, value: String) {
+        val cleanKey = key.trim()
+        val cleanValue = value.trim()
+        if (cleanKey.isBlank() || cleanValue.isBlank()) return
+        val updated = _uiState.value.selectedTags.toMutableMap()
+        updated[cleanKey] = cleanValue
+        _uiState.value = _uiState.value.copy(selectedTags = updated)
+    }
+
+    /**
+     * Removes a tag by [key] from the reviewer's selected tags.
+     */
+    fun removeSelectedTag(key: String) {
+        val updated = _uiState.value.selectedTags.toMutableMap()
+        updated.remove(key)
+        _uiState.value = _uiState.value.copy(selectedTags = updated)
+    }
+
+    /**
+     * Sets the tag upload target to create a new point (`Node`) at the current refined pin coordinates.
+     */
+    fun selectTagUploadTargetNewNode() {
+        _uiState.value = _uiState.value.copy(
+            selectedTagUploadTarget = TagUploadTarget.CreateNewNode(
+                latitude = _uiState.value.refinedLatitude,
+                longitude = _uiState.value.refinedLongitude
+            )
+        )
+    }
+
+    /**
+     * Sets the tag upload target to attach tags to an existing nearby OpenStreetMap
+     * `Node`, `Way`, or `Relation`.
+     */
+    fun selectTagUploadTargetExistingElement(element: NearbyOsmElement) {
+        _uiState.value = _uiState.value.copy(
+            selectedTagUploadTarget = TagUploadTarget.AttachToExistingElement(element)
+        )
+    }
+
+    /**
+     * Selects the per-note disposition after uploading tag suggestions:
+     * - [TagUploadNoteDisposition.RESOLVE_WHOLE_NOTE]
+     * - [TagUploadNoteDisposition.KEEP_LOCAL_NOTE]
+     * - [TagUploadNoteDisposition.UPLOAD_REMOTE_NOTE_TOO]
+     */
+    fun selectTagUploadDisposition(disposition: TagUploadNoteDisposition) {
+        _uiState.value = _uiState.value.copy(selectedTagUploadDisposition = disposition)
+    }
+
+    /**
+     * Uploads the user-selected OpenStreetMap tags (`selectedTags`) to the chosen
+     * [TagUploadTarget] (either a new point `Node` or an existing `Node`/`Way`/`Relation`)
+     * via an OpenStreetMap API v0.6 Changeset, and then applies the user's per-note
+     * [TagUploadNoteDisposition] choice.
+     */
+    fun uploadSelectedTags(isOnline: Boolean = true) {
+        val currentNote = _uiState.value.note ?: return
+        val tagsToUpload = _uiState.value.selectedTags
+        if (tagsToUpload.isEmpty()) {
+            _uiState.value = _uiState.value.copy(
+                statusMessage = "Select at least one OpenStreetMap key=value tag before uploading."
+            )
+            return
+        }
+
+        val elementClient = osmElementApiClient
+        if (elementClient == null) {
+            _uiState.value = _uiState.value.copy(
+                statusMessage = "OSM Element API client is not configured."
+            )
+            return
+        }
+
+        val profile = authStorage?.currentProfile?.value
+        if (profile == null || profile.accessToken.isBlank()) {
+            _uiState.value = _uiState.value.copy(
+                statusMessage = "Sign in to OpenStreetMap (with write_api scope) to upload tags."
+            )
+            return
+        }
+
+        val target = _uiState.value.selectedTagUploadTarget
+            ?: TagUploadTarget.CreateNewNode(
+                latitude = _uiState.value.refinedLatitude,
+                longitude = _uiState.value.refinedLongitude
+            )
+
+        if (target is TagUploadTarget.CreateNewNode && currentNote.requiresManualPinPlacement) {
+            _uiState.value = _uiState.value.copy(
+                statusMessage = "Place the map pin at valid coordinates before creating a new OpenStreetMap point."
+            )
+            return
+        }
+
+        val disposition = _uiState.value.selectedTagUploadDisposition
+        val settings = settingsStorage.settings.value
+
+        scope.launch {
+            _uiState.value = _uiState.value.copy(isSubmitting = true, statusMessage = null)
+            audioFilePlayer.stop()
+
+            val commentText = "OpenStreetMap Voice Note tags: ${_uiState.value.editedText.take(180)}"
+            val changesetResult = elementClient.uploadTagChangeset(
+                target = target,
+                tagsToApply = tagsToUpload,
+                changesetComment = commentText,
+                accessToken = profile.accessToken,
+                environment = settings.osmEnvironment
+            )
+
+            changesetResult.onSuccess { uploadedChangeset ->
+                when (disposition) {
+                    TagUploadNoteDisposition.RESOLVE_WHOLE_NOTE -> {
+                        val shouldDeleteAudio = !settings.retainAudioAfterUpload
+                        if (shouldDeleteAudio) {
+                            currentNote.audioFilePath?.let { path ->
+                                voiceCaptureEngine.deleteAudioFile(path)
+                            }
+                        }
+                        repository.markUploaded(
+                            noteId = currentNote.id,
+                            uploadedOsmNoteId = uploadedChangeset.changesetId,
+                            clearAudioPath = shouldDeleteAudio,
+                            uploadedAt = clock.now()
+                        )
+                        notificationManager.cancelNoteNotification(currentNote.id)
+                        val refreshed = repository.getNoteById(currentNote.id)
+                        _uiState.value = _uiState.value.copy(
+                            note = refreshed,
+                            isSubmitting = false,
+                            lastTagChangesetResult = uploadedChangeset,
+                            statusMessage = "Uploaded tags to ${uploadedChangeset.elementType.displayLabel} #${uploadedChangeset.elementId} (Changeset #${uploadedChangeset.changesetId}). Note resolved and local audio cleaned up."
+                        )
+                    }
+
+                    TagUploadNoteDisposition.KEEP_LOCAL_NOTE -> {
+                        val updatedLocalNote = currentNote.copy(
+                            refinedLatitude = _uiState.value.refinedLatitude,
+                            refinedLongitude = _uiState.value.refinedLongitude,
+                            editedText = _uiState.value.editedText,
+                            extractedHashtags = _uiState.value.extractedHashtags,
+                            status = NoteStatus.STAGED_NEEDS_REVIEW,
+                            updatedAt = clock.now()
+                        )
+                        repository.upsertNote(updatedLocalNote)
+                        val refreshed = repository.getNoteById(currentNote.id)
+                        _uiState.value = _uiState.value.copy(
+                            note = refreshed,
+                            isSubmitting = false,
+                            lastTagChangesetResult = uploadedChangeset,
+                            statusMessage = "Uploaded tags to ${uploadedChangeset.elementType.displayLabel} #${uploadedChangeset.elementId} (Changeset #${uploadedChangeset.changesetId}). Voice note kept staged locally."
+                        )
+                    }
+
+                    TagUploadNoteDisposition.UPLOAD_REMOTE_NOTE_TOO -> {
+                        val updatedNote = currentNote.copy(
+                            refinedLatitude = _uiState.value.refinedLatitude,
+                            refinedLongitude = _uiState.value.refinedLongitude,
+                            editedText = _uiState.value.editedText,
+                            extractedHashtags = _uiState.value.extractedHashtags,
+                            targetExistingOsmNoteId = _uiState.value.targetExistingOsmNoteId,
+                            status = NoteStatus.QUEUED_FOR_UPLOAD,
+                            updatedAt = clock.now()
+                        )
+                        repository.upsertNote(updatedNote)
+                        val noteSyncOutcome = syncApprovedNotesUseCase.syncSingleNote(
+                            noteId = updatedNote.id,
+                            isOnline = isOnline
+                        )
+                        val refreshed = repository.getNoteById(updatedNote.id)
+                        val combinedMsg = when (noteSyncOutcome) {
+                            is SyncOutcome.Uploaded ->
+                                "Uploaded tags to ${uploadedChangeset.elementType.displayLabel} #${uploadedChangeset.elementId} (Changeset #${uploadedChangeset.changesetId}) AND uploaded remote OSM Note #${noteSyncOutcome.remoteOsmNoteId}."
+                            is SyncOutcome.QueuedOffline ->
+                                "Uploaded tags (Changeset #${uploadedChangeset.changesetId}); remote note queued for upload."
+                            else ->
+                                "Uploaded tags (Changeset #${uploadedChangeset.changesetId}), but remote note upload reported: $noteSyncOutcome"
+                        }
+                        _uiState.value = _uiState.value.copy(
+                            note = refreshed,
+                            isSubmitting = false,
+                            lastTagChangesetResult = uploadedChangeset,
+                            lastSyncOutcome = noteSyncOutcome,
+                            statusMessage = combinedMsg
+                        )
+                    }
+                }
+            }.onFailure { error ->
+                _uiState.value = _uiState.value.copy(
+                    isSubmitting = false,
+                    statusMessage = "Tag upload failed: ${error.message}"
+                )
+            }
+        }
+    }
+
+    private suspend fun refreshAiTagSuggestionsAndNearbyElements(
+        noteText: String,
+        latitude: Double,
+        longitude: Double
+    ) {
+        val settings = settingsStorage.settings.value
+        if (!settings.aiTagSuggestionsEnabled) return
+
+        _uiState.value = _uiState.value.copy(isLoadingTagSuggestions = true)
+
+        val nearbyElements = if (_uiState.value.note?.requiresManualPinPlacement == false) {
+            osmElementApiClient?.fetchNearbyElements(
+                latitude = latitude,
+                longitude = longitude,
+                radiusMeters = 60.0,
+                environment = settings.osmEnvironment
+            )?.getOrDefault(emptyList()) ?: emptyList()
+        } else {
+            emptyList()
+        }
+
+        val bundles = if (tagSuggestionEngine != null) {
+            tagSuggestionEngine.suggestTags(
+                noteText = noteText,
+                nearbyElements = nearbyElements,
+                mode = settings.onDeviceAiModelMode
+            ).getOrElse {
+                OsmPresetAndWikiCatalog.generateTagSuggestionBundles(
+                    noteText = noteText,
+                    nearbyElements = nearbyElements
+                )
+            }
+        } else {
+            OsmPresetAndWikiCatalog.generateTagSuggestionBundles(
+                noteText = noteText,
+                nearbyElements = nearbyElements
+            )
+        }
+
+        val initialSelectedTags = if (_uiState.value.selectedTags.isEmpty() && bundles.isNotEmpty()) {
+            bundles.first().suggestedTags.associate { it.key to it.value }
+        } else {
+            _uiState.value.selectedTags
+        }
+
+        _uiState.value = _uiState.value.copy(
+            isLoadingTagSuggestions = false,
+            nearbyOsmElements = nearbyElements,
+            tagSuggestionBundles = bundles,
+            selectedTags = initialSelectedTags
+        )
     }
 }

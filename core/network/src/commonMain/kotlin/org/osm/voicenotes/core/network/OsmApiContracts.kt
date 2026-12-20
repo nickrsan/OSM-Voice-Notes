@@ -1,8 +1,11 @@
 package org.osm.voicenotes.core.network
 
+import org.osm.voicenotes.core.model.NearbyOsmElement
 import org.osm.voicenotes.core.model.NearbyOsmNote
 import org.osm.voicenotes.core.model.OsmEnvironment
 import org.osm.voicenotes.core.model.OsmUserProfile
+import org.osm.voicenotes.core.model.TagChangesetUploadResult
+import org.osm.voicenotes.core.model.TagUploadTarget
 
 /**
  * Classified HTTP/Network error returned by OpenStreetMap API v0.6 operations
@@ -60,4 +63,28 @@ interface OsmOAuthClient {
         clientId: String,
         redirectUri: String = OsmEnvironment.DEFAULT_OAUTH_REDIRECT_URI
     ): Result<OsmUserProfile>
+}
+
+/**
+ * Client contract for OpenStreetMap Map & Changeset API v0.6 (`GET /api/0.6/map.json?bbox=...`,
+ * `PUT /api/0.6/changeset/create`, `PUT /api/0.6/node/create`, `PUT /api/0.6/{node|way|relation}/{id}`,
+ * and `PUT /api/0.6/changeset/{id}/close`).
+ *
+ * Supports creating a new point (`Node`) or attaching tags to an existing `Node`, `Way`, or `Relation`.
+ */
+interface OsmElementApiClient {
+    suspend fun fetchNearbyElements(
+        latitude: Double,
+        longitude: Double,
+        radiusMeters: Double = 60.0,
+        environment: OsmEnvironment = OsmEnvironment.SANDBOX
+    ): Result<List<NearbyOsmElement>>
+
+    suspend fun uploadTagChangeset(
+        target: TagUploadTarget,
+        tagsToApply: Map<String, String>,
+        changesetComment: String,
+        accessToken: String,
+        environment: OsmEnvironment = OsmEnvironment.SANDBOX
+    ): Result<TagChangesetUploadResult>
 }

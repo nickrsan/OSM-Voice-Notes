@@ -11,12 +11,15 @@ import org.osm.voicenotes.core.model.CaptureSource
 import org.osm.voicenotes.core.model.NoteStatus
 import org.osm.voicenotes.core.model.OsmEnvironment
 import org.osm.voicenotes.core.model.OsmUserProfile
+import org.osm.voicenotes.core.model.TagUploadNoteDisposition
 import org.osm.voicenotes.core.platform.VoiceCaptureEvent
 import org.osm.voicenotes.core.testing.FakeAudioFilePlayer
 import org.osm.voicenotes.core.testing.FakeBackgroundSyncScheduler
 import org.osm.voicenotes.core.testing.FakeCaptureNotificationManager
 import org.osm.voicenotes.core.testing.FakeHapticFeedbackController
 import org.osm.voicenotes.core.testing.FakeLocationProvider
+import org.osm.voicenotes.core.testing.FakeOnDeviceTagSuggestionEngine
+import org.osm.voicenotes.core.testing.FakeOsmElementApiClient
 import org.osm.voicenotes.core.testing.FakeOsmNotesApiClient
 import org.osm.voicenotes.core.testing.FakeSecureAuthStorage
 import org.osm.voicenotes.core.testing.FakeSettingsStorage
@@ -142,5 +145,94 @@ class EndToEndVoiceNoteWorkflowTest {
         assertTrue("/data/audio/e2e-note.m4a" in voiceEngine.deletedAudioFilePaths)
         assertEquals(1, osmApiClient.createNoteCalls.size)
         assertEquals("Blocked protected bike lane at 4th Street #cycleway", osmApiClient.createNoteCalls.first().text)
+    }
+
+    @Test
+    fun optInOnDeviceAiTagSuggestionsEndToEndWorkflowWithWikiGuidanceAndPerNoteDispositions() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val scope = TestScope(dispatcher)
+
+        val repository = InMemoryVoiceNoteRepository()
+        val locationProvider = FakeLocationProvider()
+        val voiceEngine = FakeVoiceCaptureEngine()
+        val audioPlayer = FakeAudioFilePlayer()
+        val notificationManager = FakeCaptureNotificationManager()
+        val hapticController = FakeHapticFeedbackController()
+        val syncScheduler = FakeBackgroundSyncScheduler()
+        val settingsStorage = FakeSettingsStorage()
+        val authStorage = FakeSecureAuthStorage(
+            initialProfile = OsmUserProfile(
+                osmUserId = 12345L,
+                displayName = "nick_osm",
+                environment = OsmEnvironment.SANDBOX,
+                accessToken = "e2e_sandbox_token",
+                authenticatedAt = Instant.fromEpochMilliseconds(1_735_400_000_000L)
+            )
+        )
+        val osmApiClient = FakeOsmNotesApiClient()
+        val osmElementApiClient = FakeOsmElementApiClient()
+        val tagSuggestionEngine = FakeOnDeviceTagSuggestionEngine()
+
+        // Enable opt-in AI Tag Suggestions in Settings
+        settingsStorage.updateSettings { it.copy(aiTagSuggestionsEnabled = true) }
+
+        val captureUseCase = CaptureVoiceNoteUseCase(
+            repository = repository,
+            locationProvider = locationProvider,
+            voiceCaptureEngine = voiceEngine,
+            notificationManager = notificationManager,
+            hapticController = hapticController,
+            settingsStorage = settingsStorage
+        )
+        val syncUseCase = SyncApprovedNotesUseCase(
+            repository = repository,
+            osmApiClient = osmApiClient,
+            voiceCaptureEngine = voiceEngine,
+            notificationManager = notificationManager,
+            backgroundSyncScheduler = syncScheduler,
+            authStorage = authStorage,
+            settingsStorage = settingsStorage
+        )
+
+        val captureViewModel = VoiceCaptureViewModel(captureUseCase, scope)
+        val reviewViewModel = NoteReviewViewModel(
+            repository = repository,
+            osmApiClient = osmApiClient,
+            audioFilePlayer = audioPlayer,
+            voiceCaptureEngine = voiceEngine,
+            notificationManager = notificationManager,
+            settingsStorage = settingsStorage,
+            syncApprovedNotesUseCase = syncUseCase,
+            osmElementApiClient = osmElementApiClient,
+            tagSuggestionEngine = tagSuggestionEngine,
+            authStorage = authStorage,
+            scope = scope
+        )
+
+        captureViewModel.handleCaptureLaunch(
+            preTranscribedText = "Public drinking water fountain wheelchair accessible",
+            source = CaptureSource.ASSISTANT_WITH_TEXT
+        )
+        advanceUntilIdle()
+
+        val staged = requireNotNull(captureViewModel.uiState.value.stagedNote)
+        reviewViewModel.loadNote(staged.id)
+        advanceUntilIdle()
+
+        assertTrue(reviewViewModel.uiState.value.aiTagSuggestionsEnabled)
+        assertEquals("drinking_water", reviewViewModel.uiState.value.selectedTags["amenity"])
+        assertEquals("yes", reviewViewModel.uiState.value.selectedTags["wheelchair"])
+        assertTrue(
+            reviewViewModel.uiState.value.tagSuggestionBundles.first().wikiUrl.contains("wiki.openstreetmap.org")
+        )
+
+        reviewViewModel.selectTagUploadDisposition(TagUploadNoteDisposition.RESOLVE_WHOLE_NOTE)
+        reviewViewModel.uploadSelectedTags(isOnline = true)
+        advanceUntilIdle()
+
+        val finalNote = requireNotNull(repository.getNoteById(staged.id))
+        assertEquals(NoteStatus.UPLOADED, finalNote.status)
+        assertEquals(1, osmElementApiClient.uploadCalls.size)
+        assertEquals(0, osmApiClient.createNoteCalls.size)
     }
 }

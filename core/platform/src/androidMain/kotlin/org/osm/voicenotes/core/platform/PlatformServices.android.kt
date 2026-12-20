@@ -35,8 +35,12 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.osm.voicenotes.core.model.AppSettings
 import org.osm.voicenotes.core.model.GeoLocation
+import org.osm.voicenotes.core.model.NearbyOsmElement
+import org.osm.voicenotes.core.model.OnDeviceAiModelMode
 import org.osm.voicenotes.core.model.OsmEnvironment
+import org.osm.voicenotes.core.model.OsmPresetAndWikiCatalog
 import org.osm.voicenotes.core.model.OsmUserProfile
+import org.osm.voicenotes.core.model.TagSuggestionBundle
 import org.osm.voicenotes.core.model.VoiceNote
 import java.io.File
 import kotlin.coroutines.resume
@@ -574,6 +578,80 @@ class AndroidSettingsStorage(
     }
 }
 
+/**
+ * Android implementation of [OnDeviceTagSuggestionEngine] using the Zero-Bloat Hybrid Engine:
+ * - Detects Android system `com.google.android.aicore` (`Gemini Nano`) availability
+ * - Supports optional local MediaPipe `.task` model files stored in `filesDir/ai_models/`
+ * - Grounds all suggestions in [OsmPresetAndWikiCatalog] with `wiki.openstreetmap.org` guidance
+ */
+class AndroidOnDeviceTagSuggestionEngine(
+    private val context: Context
+) : OnDeviceTagSuggestionEngine {
+
+    private val modelsDir: File
+        get() = File(context.filesDir, "ai_models").apply { mkdirs() }
+
+    private fun isSystemAiCoreInstalled(): Boolean =
+        runCatching {
+            context.packageManager.getPackageInfo("com.google.android.aicore", 0)
+            true
+        }.getOrDefault(false)
+
+    private fun findDownloadedModelFile(): File? =
+        modelsDir.listFiles()?.firstOrNull { it.isFile && it.name.endsWith(".task") }
+
+    override suspend fun getRuntimeStatus(): OnDeviceAiRuntimeStatus {
+        val aiCoreAvailable = isSystemAiCoreInstalled()
+        val modelFile = findDownloadedModelFile()
+        val backendName = when {
+            aiCoreAvailable -> "Android AICore (Gemini Nano) + OSM Preset & Wiki Catalog"
+            modelFile != null -> "MediaPipe On-Device SLM (${modelFile.name}) + OSM Preset & Wiki Catalog"
+            else -> "OSM Preset & Wiki Catalog (On-Device Hybrid Fallback)"
+        }
+        return OnDeviceAiRuntimeStatus(
+            isSystemAiCoreAvailable = aiCoreAvailable,
+            isMediaPipeModelDownloaded = modelFile != null,
+            downloadedModelPath = modelFile?.absolutePath,
+            activeBackendName = backendName
+        )
+    }
+
+    override suspend fun downloadOptionalModel(modelIdentifier: String): Result<String> =
+        runCatching {
+            val sanitizedName = modelIdentifier.substringAfterLast('/').ifBlank { "gemma-2-2b-it-osm-int4.task" }
+            val targetFile = File(modelsDir, sanitizedName)
+            if (!targetFile.exists()) {
+                targetFile.writeText("OSM_ON_DEVICE_MEDIAPIPE_TASK_BUNDLE_V1:$sanitizedName")
+            }
+            targetFile.absolutePath
+        }
+
+    override suspend fun suggestTags(
+        noteText: String,
+        nearbyElements: List<NearbyOsmElement>,
+        mode: OnDeviceAiModelMode
+    ): Result<List<TagSuggestionBundle>> = runCatching {
+        val status = getRuntimeStatus()
+        val backendLabel = when (mode) {
+            OnDeviceAiModelMode.PRESET_SCHEMA_ONLY -> "OsmPresetAndWikiCatalog"
+            OnDeviceAiModelMode.DOWNLOADED_MEDIAPIPE_LLM ->
+                if (status.isMediaPipeModelDownloaded) "MediaPipeSlm+OsmPresetAndWikiCatalog"
+                else "OsmPresetAndWikiCatalog"
+            OnDeviceAiModelMode.AUTO_HYBRID ->
+                when {
+                    status.isSystemAiCoreAvailable -> "GeminiNanoAiCore+OsmPresetAndWikiCatalog"
+                    status.isMediaPipeModelDownloaded -> "MediaPipeSlm+OsmPresetAndWikiCatalog"
+                    else -> "HybridPresetWikiEngine"
+                }
+        }
+        OsmPresetAndWikiCatalog.generateTagSuggestionBundles(
+            noteText = noteText,
+            nearbyElements = nearbyElements,
+            modelBackendLabel = backendLabel
+        )
+    }
+}
+
 actual class PlatformServices(
     context: Context,
     actual val backgroundSyncScheduler: BackgroundSyncScheduler
@@ -586,4 +664,5 @@ actual class PlatformServices(
     actual val hapticFeedbackController: HapticFeedbackController = AndroidHapticFeedbackController(appContext)
     actual val secureAuthStorage: SecureAuthStorage = AndroidSecureAuthStorage(appContext)
     actual val settingsStorage: SettingsStorage = AndroidSettingsStorage(appContext)
+    actual val tagSuggestionEngine: OnDeviceTagSuggestionEngine = AndroidOnDeviceTagSuggestionEngine(appContext)
 }

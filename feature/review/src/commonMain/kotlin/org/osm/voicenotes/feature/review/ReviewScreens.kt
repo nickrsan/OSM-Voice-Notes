@@ -23,10 +23,15 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -35,6 +40,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import org.osm.voicenotes.core.model.CardinalDirection
+import org.osm.voicenotes.core.model.NearbyOsmElement
+import org.osm.voicenotes.core.model.OsmPresetAndWikiCatalog
+import org.osm.voicenotes.core.model.OsmTag
+import org.osm.voicenotes.core.model.TagSuggestionBundle
+import org.osm.voicenotes.core.model.TagUploadNoteDisposition
+import org.osm.voicenotes.core.model.TagUploadTarget
 import org.osm.voicenotes.core.model.VoiceNote
 import org.osm.voicenotes.core.platform.AudioPlaybackState
 import org.osm.voicenotes.core.ui.GpsConfidenceBadge
@@ -259,6 +270,16 @@ fun NoteReviewDetailScreen(
     onApproveAndUploadClick: () -> Unit,
     onDiscardNoteClick: () -> Unit,
     onBackClick: () -> Unit,
+    onRegenerateTagSuggestions: () -> Unit = {},
+    onSelectPresetBundle: (TagSuggestionBundle) -> Unit = {},
+    onToggleSuggestedTag: (OsmTag) -> Unit = {},
+    onAddOrUpdateCustomTag: (String, String) -> Unit = { _, _ -> },
+    onRemoveSelectedTag: (String) -> Unit = {},
+    onSelectTagUploadTargetNewNode: () -> Unit = {},
+    onSelectTagUploadTargetExistingElement: (NearbyOsmElement) -> Unit = {},
+    onSelectTagUploadDisposition: (TagUploadNoteDisposition) -> Unit = {},
+    onUploadSelectedTagsClick: () -> Unit = {},
+    onOpenWikiUrl: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val note = state.note
@@ -396,6 +417,23 @@ fun NoteReviewDetailScreen(
                 text = "Extracted OSM Hashtags: ${state.extractedHashtags.joinToString(" ")}",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.primary
+            )
+        }
+
+        // Optional On-Device AI Tagging Suggestions & OSM Changeset Upload Panel
+        if (state.aiTagSuggestionsEnabled) {
+            OnDeviceAiTagSuggestionsCard(
+                state = state,
+                onRegenerateTagSuggestions = onRegenerateTagSuggestions,
+                onSelectPresetBundle = onSelectPresetBundle,
+                onToggleSuggestedTag = onToggleSuggestedTag,
+                onAddOrUpdateCustomTag = onAddOrUpdateCustomTag,
+                onRemoveSelectedTag = onRemoveSelectedTag,
+                onSelectTagUploadTargetNewNode = onSelectTagUploadTargetNewNode,
+                onSelectTagUploadTargetExistingElement = onSelectTagUploadTargetExistingElement,
+                onSelectTagUploadDisposition = onSelectTagUploadDisposition,
+                onUploadSelectedTagsClick = onUploadSelectedTagsClick,
+                onOpenWikiUrl = onOpenWikiUrl
             )
         }
 
@@ -569,6 +607,294 @@ private fun NearbyOsmNotesWarningBanner(
                         Text(if (isSelected) "Create New Instead" else "Comment on #${nearby.osmNoteId}")
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OnDeviceAiTagSuggestionsCard(
+    state: NoteReviewDetailUiState,
+    onRegenerateTagSuggestions: () -> Unit,
+    onSelectPresetBundle: (TagSuggestionBundle) -> Unit,
+    onToggleSuggestedTag: (OsmTag) -> Unit,
+    onAddOrUpdateCustomTag: (String, String) -> Unit,
+    onRemoveSelectedTag: (String) -> Unit,
+    onSelectTagUploadTargetNewNode: () -> Unit,
+    onSelectTagUploadTargetExistingElement: (NearbyOsmElement) -> Unit,
+    onSelectTagUploadDisposition: (TagUploadNoteDisposition) -> Unit,
+    onUploadSelectedTagsClick: () -> Unit,
+    onOpenWikiUrl: (String) -> Unit
+) {
+    var customKey by remember { mutableStateOf("") }
+    var customValue by remember { mutableStateOf("") }
+
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+        shape = RoundedCornerShape(12.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.padding(14.dp)
+        ) {
+            Row(
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "On-Device AI Tagging Suggestions",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "Grounded in OpenStreetMap presets & wiki.openstreetmap.org guidance.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+                OutlinedButton(
+                    onClick = onRegenerateTagSuggestions,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .semantics { contentDescription = "Regenerate on-device AI tag suggestions" }
+                ) {
+                    Text("Refresh")
+                }
+            }
+
+            // 1. Suggested Presets & wiki.openstreetmap.org Guidance
+            if (state.tagSuggestionBundles.isEmpty()) {
+                Text(
+                    text = "No automatic preset matched yet. You can add custom key=value tags below or edit the note text and tap Refresh.",
+                    style = MaterialTheme.typography.bodySmall
+                )
+            } else {
+                state.tagSuggestionBundles.forEach { bundle ->
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.padding(10.dp)
+                        ) {
+                            Row(
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = "${bundle.presetDisplayName} (${bundle.modelBackendUsed})",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                OutlinedButton(
+                                    onClick = { onOpenWikiUrl(bundle.wikiUrl) },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .semantics {
+                                            contentDescription = "Open wiki.openstreetmap.org documentation for ${bundle.presetDisplayName}"
+                                        }
+                                ) {
+                                    Text("OSM Wiki")
+                                }
+                            }
+                            Text(
+                                text = bundle.wikiGuidance,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                bundle.suggestedTags.forEach { tag ->
+                                    val isSelected = state.selectedTags[tag.key] == tag.value
+                                    FilterChip(
+                                        selected = isSelected,
+                                        onClick = { onToggleSuggestedTag(tag) },
+                                        label = { Text(tag.tagString) },
+                                        modifier = Modifier
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .semantics {
+                                                contentDescription = "Toggle suggested OSM tag ${tag.tagString}. ${tag.wikiGuidanceSummary}"
+                                            }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 2. Active Selected Tags Summary & Custom Tag Input
+            Text(
+                text = "Selected Tags to Upload (${state.selectedTags.size}): " +
+                    if (state.selectedTags.isEmpty()) "None"
+                    else state.selectedTags.entries.joinToString(", ") { "${it.key}=${it.value}" },
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.SemiBold
+            )
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                OutlinedTextField(
+                    value = customKey,
+                    onValueChange = { customKey = it },
+                    label = { Text("Key (e.g. surface)") },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f)
+                )
+                OutlinedTextField(
+                    value = customValue,
+                    onValueChange = { customValue = it },
+                    label = { Text("Value (e.g. asphalt)") },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f)
+                )
+                OutlinedButton(
+                    onClick = {
+                        if (customKey.isNotBlank() && customValue.isNotBlank()) {
+                            onAddOrUpdateCustomTag(customKey, customValue)
+                            customKey = ""
+                            customValue = ""
+                        }
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .semantics { contentDescription = "Add custom OpenStreetMap key=value tag" }
+                ) {
+                    Text("Add")
+                }
+            }
+
+            if (customKey.isNotBlank()) {
+                val wikiPreviewUrl = OsmPresetAndWikiCatalog.buildWikiTagUrl(customKey, customValue)
+                OutlinedButton(
+                    onClick = { onOpenWikiUrl(wikiPreviewUrl) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .semantics { contentDescription = "Check wiki.openstreetmap.org guidance for $customKey" }
+                ) {
+                    Text("View wiki.openstreetmap.org guidance for $customKey")
+                }
+            }
+
+            // 3. Target Selection: New Point (Node) at Pin vs. Existing Nearby Object (Node / Way / Relation)
+            Text(
+                text = "Target Location or Existing Map Object",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold
+            )
+            val isNewPointTarget = state.selectedTagUploadTarget is TagUploadTarget.CreateNewNode ||
+                state.selectedTagUploadTarget == null
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+            ) {
+                RadioButton(
+                    selected = isNewPointTarget,
+                    onClick = onSelectTagUploadTargetNewNode,
+                    modifier = Modifier.semantics {
+                        contentDescription = "Create a new OpenStreetMap point Node at the refined pin coordinates"
+                    }
+                )
+                Text(
+                    text = "Create New Point (Node) at Map Pin (${state.refinedLatitude}, ${state.refinedLongitude})",
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(start = 6.dp)
+                )
+            }
+
+            state.nearbyOsmElements.forEach { element ->
+                val isSelectedElement = (state.selectedTagUploadTarget as? TagUploadTarget.AttachToExistingElement)
+                    ?.element?.let { it.elementId == element.elementId && it.elementType == element.elementType } == true
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                ) {
+                    RadioButton(
+                        selected = isSelectedElement,
+                        onClick = { onSelectTagUploadTargetExistingElement(element) },
+                        modifier = Modifier.semantics {
+                            contentDescription = "Attach tags to existing ${element.elementType.displayLabel} ${element.displayTitle}"
+                        }
+                    )
+                    Column(modifier = Modifier.padding(start = 6.dp)) {
+                        Text(
+                            text = "Attach to ${element.elementType.displayLabel}: ${element.displayTitle} (${element.distanceMeters.toInt()}m)",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Medium
+                        )
+                        if (element.primaryTagSummary.isNotBlank()) {
+                            Text(
+                                text = "Existing tags: ${element.primaryTagSummary}",
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 4. Per-Note Disposition Choice After Tag Upload
+            Text(
+                text = "After Uploading Tags — Note Disposition (Per Note)",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold
+            )
+            TagUploadNoteDisposition.entries.forEach { disposition ->
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                ) {
+                    RadioButton(
+                        selected = state.selectedTagUploadDisposition == disposition,
+                        onClick = { onSelectTagUploadDisposition(disposition) },
+                        modifier = Modifier.semantics {
+                            contentDescription = "Set per-note tag upload disposition to ${disposition.displayTitle}"
+                        }
+                    )
+                    Column(modifier = Modifier.padding(start = 6.dp)) {
+                        Text(
+                            text = disposition.displayTitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = disposition.description,
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                    }
+                }
+            }
+
+            Button(
+                onClick = onUploadSelectedTagsClick,
+                enabled = !state.isSubmitting && state.selectedTags.isNotEmpty(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 52.dp)
+                    .semantics {
+                        contentDescription = "Upload selected OpenStreetMap tags via Changeset"
+                    }
+            ) {
+                Text(
+                    text = "Upload Selected Tags (${state.selectedTags.size}) to OpenStreetMap",
+                    fontWeight = FontWeight.Bold
+                )
             }
         }
     }

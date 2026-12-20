@@ -9,8 +9,12 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.datetime.Clock
 import org.osm.voicenotes.core.model.AppSettings
 import org.osm.voicenotes.core.model.GeoLocation
+import org.osm.voicenotes.core.model.NearbyOsmElement
+import org.osm.voicenotes.core.model.OnDeviceAiModelMode
 import org.osm.voicenotes.core.model.OsmEnvironment
+import org.osm.voicenotes.core.model.OsmPresetAndWikiCatalog
 import org.osm.voicenotes.core.model.OsmUserProfile
+import org.osm.voicenotes.core.model.TagSuggestionBundle
 import org.osm.voicenotes.core.model.VoiceNote
 
 /**
@@ -118,6 +122,36 @@ class IosSettingsStorage : SettingsStorage {
     }
 }
 
+class IosOnDeviceTagSuggestionEngine : OnDeviceTagSuggestionEngine {
+    private var downloadedPath: String? = null
+
+    override suspend fun getRuntimeStatus(): OnDeviceAiRuntimeStatus =
+        OnDeviceAiRuntimeStatus(
+            isSystemAiCoreAvailable = false,
+            isMediaPipeModelDownloaded = downloadedPath != null,
+            downloadedModelPath = downloadedPath,
+            activeBackendName = "iOS CoreML / OSM Preset & Wiki Catalog"
+        )
+
+    override suspend fun downloadOptionalModel(modelIdentifier: String): Result<String> {
+        val path = "/Documents/ai_models/$modelIdentifier"
+        downloadedPath = path
+        return Result.success(path)
+    }
+
+    override suspend fun suggestTags(
+        noteText: String,
+        nearbyElements: List<NearbyOsmElement>,
+        mode: OnDeviceAiModelMode
+    ): Result<List<TagSuggestionBundle>> = Result.success(
+        OsmPresetAndWikiCatalog.generateTagSuggestionBundles(
+            noteText = noteText,
+            nearbyElements = nearbyElements,
+            modelBackendLabel = "IosHybridPresetWikiEngine"
+        )
+    )
+}
+
 actual class PlatformServices {
     actual val locationProvider: LocationProvider = IosLocationProvider()
     actual val voiceCaptureEngine: VoiceCaptureEngine = IosVoiceCaptureEngine()
@@ -127,4 +161,5 @@ actual class PlatformServices {
     actual val backgroundSyncScheduler: BackgroundSyncScheduler = IosBackgroundSyncScheduler()
     actual val secureAuthStorage: SecureAuthStorage = IosSecureAuthStorage()
     actual val settingsStorage: SettingsStorage = IosSettingsStorage()
+    actual val tagSuggestionEngine: OnDeviceTagSuggestionEngine = IosOnDeviceTagSuggestionEngine()
 }

@@ -9,15 +9,20 @@ import kotlinx.datetime.Instant
 import org.osm.voicenotes.core.model.CardinalDirection
 import org.osm.voicenotes.core.model.CaptureSource
 import org.osm.voicenotes.core.model.GeoLocation
+import org.osm.voicenotes.core.model.NearbyOsmElement
 import org.osm.voicenotes.core.model.NearbyOsmNote
 import org.osm.voicenotes.core.model.NoteStatus
+import org.osm.voicenotes.core.model.OsmElementType
 import org.osm.voicenotes.core.model.OsmEnvironment
 import org.osm.voicenotes.core.model.OsmUserProfile
+import org.osm.voicenotes.core.model.TagUploadNoteDisposition
 import org.osm.voicenotes.core.model.VoiceNote
 import org.osm.voicenotes.core.network.OsmApiException
 import org.osm.voicenotes.core.testing.FakeAudioFilePlayer
 import org.osm.voicenotes.core.testing.FakeBackgroundSyncScheduler
 import org.osm.voicenotes.core.testing.FakeCaptureNotificationManager
+import org.osm.voicenotes.core.testing.FakeOnDeviceTagSuggestionEngine
+import org.osm.voicenotes.core.testing.FakeOsmElementApiClient
 import org.osm.voicenotes.core.testing.FakeOsmNotesApiClient
 import org.osm.voicenotes.core.testing.FakeSecureAuthStorage
 import org.osm.voicenotes.core.testing.FakeSettingsStorage
@@ -36,6 +41,8 @@ class NoteReviewAndSyncTest {
 
     private lateinit var repository: InMemoryVoiceNoteRepository
     private lateinit var osmApiClient: FakeOsmNotesApiClient
+    private lateinit var osmElementApiClient: FakeOsmElementApiClient
+    private lateinit var tagSuggestionEngine: FakeOnDeviceTagSuggestionEngine
     private lateinit var audioPlayer: FakeAudioFilePlayer
     private lateinit var voiceEngine: FakeVoiceCaptureEngine
     private lateinit var notificationManager: FakeCaptureNotificationManager
@@ -50,6 +57,8 @@ class NoteReviewAndSyncTest {
     fun setUp() {
         repository = InMemoryVoiceNoteRepository()
         osmApiClient = FakeOsmNotesApiClient()
+        osmElementApiClient = FakeOsmElementApiClient()
+        tagSuggestionEngine = FakeOnDeviceTagSuggestionEngine()
         audioPlayer = FakeAudioFilePlayer()
         voiceEngine = FakeVoiceCaptureEngine()
         notificationManager = FakeCaptureNotificationManager()
@@ -266,6 +275,93 @@ class NoteReviewAndSyncTest {
         assertTrue(announcement.contains("1 nearby open OSM note"))
     }
 
+    @Test
+    fun aiTaggingDisabledByDefaultAndSupportsAllThreePerNoteDispositionsWhenEnabled() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val existingFootway = NearbyOsmElement(
+            elementId = 303L,
+            elementType = OsmElementType.WAY,
+            version = 4,
+            centerLatitude = 47.6062,
+            centerLongitude = -122.3321,
+            distanceMeters = 5.0,
+            existingTags = mapOf("highway" to "footway", "name" to "Main Street Sidewalk"),
+            nodeIds = listOf(1001L, 1002L)
+        )
+        osmElementApiClient.nearbyElementsResult = Result.success(listOf(existingFootway))
+
+        val note1 = createSampleNote(
+            id = "tag-resolve-1",
+            audioPath = "/data/audio/tag-resolve-1.m4a"
+        ).copy(editedText = "New wooden bench with backrest")
+        repository.upsertNote(note1)
+
+        val viewModel = createViewModel(TestScope(dispatcher))
+        viewModel.loadNote("tag-resolve-1")
+        advanceUntilIdle()
+
+        // 1. By default, aiTagSuggestionsEnabled is false — no AI engine call made
+        assertFalse(viewModel.uiState.value.aiTagSuggestionsEnabled)
+        assertEquals(0, tagSuggestionEngine.suggestTagsInvocations)
+
+        // 2. Enable AI Tag Suggestions in Settings -> suggestions + wiki links + nearby elements load
+        settingsStorage.updateSettings { it.copy(aiTagSuggestionsEnabled = true) }
+        advanceUntilIdle()
+
+        assertTrue(viewModel.uiState.value.aiTagSuggestionsEnabled)
+        assertEquals(1, tagSuggestionEngine.suggestTagsInvocations)
+        assertTrue(viewModel.uiState.value.tagSuggestionBundles.isNotEmpty())
+        val benchBundle = viewModel.uiState.value.tagSuggestionBundles.first()
+        assertEquals("https://wiki.openstreetmap.org/wiki/Tag:amenity%3Dbench", benchBundle.wikiUrl)
+        assertEquals("bench", viewModel.uiState.value.selectedTags["amenity"])
+        assertEquals("yes", viewModel.uiState.value.selectedTags["backrest"])
+
+        // Disposition A: RESOLVE_WHOLE_NOTE (default) -> marks note UPLOADED and purges .m4a without posting remote note
+        viewModel.selectTagUploadDisposition(TagUploadNoteDisposition.RESOLVE_WHOLE_NOTE)
+        viewModel.uploadSelectedTags(isOnline = true)
+        advanceUntilIdle()
+
+        val resolvedNote = repository.getNoteById("tag-resolve-1")
+        assertEquals(NoteStatus.UPLOADED, resolvedNote?.status)
+        assertNull(resolvedNote?.audioFilePath)
+        assertTrue("/data/audio/tag-resolve-1.m4a" in voiceEngine.deletedAudioFilePaths)
+        assertEquals(1, osmElementApiClient.uploadCalls.size)
+        assertEquals(0, osmApiClient.createNoteCalls.size)
+
+        // Disposition B: KEEP_LOCAL_NOTE -> attaches tags to existing Way #303 while keeping note staged locally with audio
+        val note2 = createSampleNote(
+            id = "tag-keep-local-2",
+            audioPath = "/data/audio/tag-keep-local-2.m4a"
+        ).copy(editedText = "Unlit asphalt footpath")
+        repository.upsertNote(note2)
+        viewModel.loadNote("tag-keep-local-2")
+        advanceUntilIdle()
+
+        viewModel.selectTagUploadTargetExistingElement(existingFootway)
+        viewModel.selectTagUploadDisposition(TagUploadNoteDisposition.KEEP_LOCAL_NOTE)
+        viewModel.uploadSelectedTags(isOnline = true)
+        advanceUntilIdle()
+
+        val keptLocalNote = repository.getNoteById("tag-keep-local-2")
+        assertEquals(NoteStatus.STAGED_NEEDS_REVIEW, keptLocalNote?.status)
+        assertEquals("/data/audio/tag-keep-local-2.m4a", keptLocalNote?.audioFilePath)
+        assertFalse("/data/audio/tag-keep-local-2.m4a" in voiceEngine.deletedAudioFilePaths)
+        assertEquals(2, osmElementApiClient.uploadCalls.size)
+        assertEquals(0, osmApiClient.createNoteCalls.size)
+
+        // Disposition C: UPLOAD_REMOTE_NOTE_TOO -> uploads tags via Changeset AND posts remote OSM Note
+        viewModel.selectTagUploadDisposition(TagUploadNoteDisposition.UPLOAD_REMOTE_NOTE_TOO)
+        viewModel.uploadSelectedTags(isOnline = true)
+        advanceUntilIdle()
+
+        val bothUploadedNote = repository.getNoteById("tag-keep-local-2")
+        assertEquals(NoteStatus.UPLOADED, bothUploadedNote?.status)
+        assertNull(bothUploadedNote?.audioFilePath)
+        assertTrue("/data/audio/tag-keep-local-2.m4a" in voiceEngine.deletedAudioFilePaths)
+        assertEquals(3, osmElementApiClient.uploadCalls.size)
+        assertEquals(1, osmApiClient.createNoteCalls.size)
+    }
+
     private fun createViewModel(scope: TestScope) = NoteReviewViewModel(
         repository = repository,
         osmApiClient = osmApiClient,
@@ -274,6 +370,9 @@ class NoteReviewAndSyncTest {
         notificationManager = notificationManager,
         settingsStorage = settingsStorage,
         syncApprovedNotesUseCase = syncUseCase,
+        osmElementApiClient = osmElementApiClient,
+        tagSuggestionEngine = tagSuggestionEngine,
+        authStorage = authStorage,
         scope = scope
     )
 

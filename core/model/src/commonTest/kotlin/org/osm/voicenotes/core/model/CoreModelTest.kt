@@ -105,4 +105,35 @@ class CoreModelTest {
         )
         assertFalse(uploadedNote.hasPlayableAudio)
     }
+
+    @Test
+    fun appSettingsDefaultAiTagSuggestionsToDisabledAndPresetCatalogGeneratesWikiLinksAndTags() {
+        val defaultSettings = AppSettings()
+        assertFalse(
+            defaultSettings.aiTagSuggestionsEnabled,
+            "AI Tag Suggestions must be disabled by default (opt-in)"
+        )
+        assertEquals(OnDeviceAiModelMode.AUTO_HYBRID, defaultSettings.onDeviceAiModelMode)
+
+        val bundles = OsmPresetAndWikiCatalog.generateTagSuggestionBundles(
+            noteText = "New wooden bench with backrest and wheelchair accessible near the unlit gravel footpath"
+        )
+        assertTrue(bundles.isNotEmpty())
+
+        val benchBundle = bundles.first { it.presetId == "amenity/bench" }
+        assertEquals("https://wiki.openstreetmap.org/wiki/Tag:amenity%3Dbench", benchBundle.wikiUrl)
+        assertTrue(benchBundle.wikiGuidance.contains("amenity=bench"))
+
+        val tagStrings = benchBundle.suggestedTags.map { it.tagString }.toSet()
+        assertTrue("amenity=bench" in tagStrings)
+        assertTrue("material=wood" in tagStrings)
+        assertTrue("backrest=yes" in tagStrings)
+        assertTrue("wheelchair=yes" in tagStrings)
+        assertTrue("lit=no" in tagStrings)
+        assertTrue("surface=gravel" in tagStrings)
+
+        val benchTag = benchBundle.suggestedTags.first { it.key == "amenity" }
+        assertEquals("https://wiki.openstreetmap.org/wiki/Tag:amenity%3Dbench", benchTag.wikiTagUrl)
+        assertEquals("https://wiki.openstreetmap.org/wiki/Key:amenity", benchTag.wikiKeyUrl)
+    }
 }
