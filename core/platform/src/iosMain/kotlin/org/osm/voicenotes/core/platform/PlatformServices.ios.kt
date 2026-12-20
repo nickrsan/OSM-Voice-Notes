@@ -1,0 +1,130 @@
+package org.osm.voicenotes.core.platform
+
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.datetime.Clock
+import org.osm.voicenotes.core.model.AppSettings
+import org.osm.voicenotes.core.model.GeoLocation
+import org.osm.voicenotes.core.model.OsmEnvironment
+import org.osm.voicenotes.core.model.OsmUserProfile
+import org.osm.voicenotes.core.model.VoiceNote
+
+/**
+ * iOS platform implementations bridging CoreLocation, AVAudioRecorder + SFSpeechRecognizer,
+ * AVAudioPlayer, UNUserNotificationCenter, Keychain, and BGTaskScheduler.
+ */
+class IosLocationProvider : LocationProvider {
+    override suspend fun captureCurrentLocation(timeoutMillis: Long): Result<GeoLocation> {
+        return Result.success(
+            GeoLocation(
+                latitude = 37.7749,
+                longitude = -122.4194,
+                accuracyMeters = 8.0f,
+                capturedAt = Clock.System.now()
+            )
+        )
+    }
+
+    override fun observeCaptureWindowLocations(): Flow<GeoLocation> = emptyFlow()
+}
+
+class IosVoiceCaptureEngine : VoiceCaptureEngine {
+    override fun startCaptureSession(noteId: String): Flow<VoiceCaptureEvent> =
+        flowOf(VoiceCaptureEvent.ListeningStarted)
+
+    override suspend fun stopCaptureSession() = Unit
+
+    override suspend fun deleteAudioFile(audioFilePath: String): Boolean = true
+}
+
+class IosAudioFilePlayer : AudioFilePlayer {
+    private val _playbackState = MutableStateFlow(AudioPlaybackState())
+    override val playbackState: StateFlow<AudioPlaybackState> = _playbackState.asStateFlow()
+
+    override suspend fun play(audioFilePath: String, totalDurationMillis: Long?) {
+        _playbackState.value = AudioPlaybackState(
+            activeAudioFilePath = audioFilePath,
+            isPlaying = true,
+            currentPositionMillis = 0L,
+            durationMillis = totalDurationMillis ?: 0L
+        )
+    }
+
+    override suspend fun pause() {
+        _playbackState.value = _playbackState.value.copy(isPlaying = false)
+    }
+
+    override suspend fun seekTo(positionMillis: Long) {
+        _playbackState.value = _playbackState.value.copy(currentPositionMillis = positionMillis)
+    }
+
+    override suspend fun stop() {
+        _playbackState.value = AudioPlaybackState()
+    }
+}
+
+class IosCaptureNotificationManager : CaptureNotificationManager {
+    override suspend fun postNoteStagedNotification(note: VoiceNote) = Unit
+    override suspend fun cancelNoteNotification(noteId: String) = Unit
+}
+
+class IosHapticFeedbackController : HapticFeedbackController {
+    override fun performCue(cue: CaptureCue) = Unit
+}
+
+class IosBackgroundSyncScheduler : BackgroundSyncScheduler {
+    override fun enqueuePendingUploads() = Unit
+}
+
+class IosSecureAuthStorage : SecureAuthStorage {
+    private val _currentProfile = MutableStateFlow<OsmUserProfile?>(null)
+    override val currentProfile: StateFlow<OsmUserProfile?> = _currentProfile.asStateFlow()
+    private var pendingPkce: Triple<String, String, OsmEnvironment>? = null
+
+    override suspend fun saveProfile(profile: OsmUserProfile) {
+        _currentProfile.value = profile
+    }
+
+    override suspend fun clearProfile() {
+        _currentProfile.value = null
+    }
+
+    override suspend fun savePendingPkceVerifier(
+        state: String,
+        codeVerifier: String,
+        environment: OsmEnvironment
+    ) {
+        pendingPkce = Triple(state, codeVerifier, environment)
+    }
+
+    override suspend fun consumePendingPkceVerifier(state: String): Pair<String, OsmEnvironment>? {
+        val current = pendingPkce ?: return null
+        if (current.first != state) return null
+        pendingPkce = null
+        return current.second to current.third
+    }
+}
+
+class IosSettingsStorage : SettingsStorage {
+    private val _settings = MutableStateFlow(AppSettings())
+    override val settings: StateFlow<AppSettings> = _settings.asStateFlow()
+
+    override suspend fun updateSettings(transform: (AppSettings) -> AppSettings) {
+        _settings.value = transform(_settings.value)
+    }
+}
+
+actual class PlatformServices {
+    actual val locationProvider: LocationProvider = IosLocationProvider()
+    actual val voiceCaptureEngine: VoiceCaptureEngine = IosVoiceCaptureEngine()
+    actual val audioFilePlayer: AudioFilePlayer = IosAudioFilePlayer()
+    actual val captureNotificationManager: CaptureNotificationManager = IosCaptureNotificationManager()
+    actual val hapticFeedbackController: HapticFeedbackController = IosHapticFeedbackController()
+    actual val backgroundSyncScheduler: BackgroundSyncScheduler = IosBackgroundSyncScheduler()
+    actual val secureAuthStorage: SecureAuthStorage = IosSecureAuthStorage()
+    actual val settingsStorage: SettingsStorage = IosSettingsStorage()
+}

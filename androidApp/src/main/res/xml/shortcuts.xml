@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Google Assistant / Gemini Built-In Intent: "OK Google, capture an OpenStreetMap Voice Note" -->
+    <capability android:name="actions.intent.CREATE_THING">
+        <intent
+            android:action="android.intent.action.INSERT"
+            android:targetPackage="org.osm.voicenotes.android"
+            android:targetClass="org.osm.voicenotes.android.VoiceCaptureActivity">
+            <parameter
+                android:name="thing.name"
+                android:key="note_text" />
+            <extra
+                android:name="capture_source"
+                android:value="ASSISTANT_WITH_TEXT" />
+        </intent>
+    </capability>
+
+    <!-- Google Assistant / Gemini Audio Recording BII fallback -->
+    <capability android:name="actions.intent.RECORD_AUDIO">
+        <intent
+            android:action="org.osm.voicenotes.action.CAPTURE_VOICE_NOTE"
+            android:targetPackage="org.osm.voicenotes.android"
+            android:targetClass="org.osm.voicenotes.android.VoiceCaptureActivity">
+            <parameter
+                android:name="audio.description"
+                android:key="note_text" />
+            <extra
+                android:name="capture_source"
+                android:value="ASSISTANT_VOICE_FALLBACK" />
+        </intent>
+    </capability>
+
+    <!-- Static Launcher / Lock-Screen App Shortcut for 1-tap voice capture -->
+    <shortcut
+        android:shortcutId="capture_osm_voice_note"
+        android:enabled="true"
+        android:icon="@android:drawable/ic_btn_speak_now"
+        android:shortcutShortLabel="@string/shortcut_short_label"
+        android:shortcutLongLabel="@string/shortcut_long_label">
+        <intent
+            android:action="org.osm.voicenotes.action.CAPTURE_VOICE_NOTE"
+            android:targetPackage="org.osm.voicenotes.android"
+            android:targetClass="org.osm.voicenotes.android.VoiceCaptureActivity">
+            <extra
+                android:name="capture_source"
+                android:value="APP_SHORTCUT" />
+        </intent>
+        <categories android:name="android.shortcut.conversation" />
+        <capability-binding android:key="actions.intent.CREATE_THING" />
+    </shortcut>
+
+</shortcuts>

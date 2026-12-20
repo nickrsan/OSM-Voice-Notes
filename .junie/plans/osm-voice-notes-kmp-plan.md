@@ -477,7 +477,7 @@ Because this project is a **Compose Multiplatform**, **location/voice-sensitive*
 
 # Delivery Steps
 
-###   Step 1: Scaffold KMP Vertical Modules, Governance Files, and Room KMP Database
+### ✓ Step 1: Scaffold KMP Vertical Modules, Governance Files, and Room KMP Database
 The repository is initialized with a Compose Multiplatform vertical-feature Gradle structure, core domain models, Room KMP database, and required governance files (`FEATURES.md`, `documentation/`, `.junie/`).
 
 - Initialize the Kotlin Multiplatform / Compose Multiplatform Gradle setup (`settings.gradle.kts`, `gradle/libs.versions.toml`, root `build.gradle.kts`) with `:androidApp`, `:composeApp`, `:core:*` (`:core:model`, `:core:database`, `:core:network`, `:core:platform`, `:core:ui`, `:core:testing`), and `:feature:*` (`:feature:capture`, `:feature:review`, `:feature:map`, `:feature:auth`, `:feature:settings`) modules.
@@ -486,7 +486,7 @@ The repository is initialized with a Compose Multiplatform vertical-feature Grad
 - Configure Room KMP (`AppDatabase`, `VoiceNoteEntity`, `VoiceNoteDao`) with `BundledSQLiteDriver` in `:core:database` to persist staged notes, coordinates, GPS accuracy, transcription text, and local audio file paths.
 - Write unit and DAO integration tests in `:core:database` to verify CRUD operations, status transitions, and audio file cleanup queries.
 
-###   Step 2: Implement Hybrid Voice Capture Pipeline and Android Assistant/Quick Triggers
+### ✓ Step 2: Implement Hybrid Voice Capture Pipeline and Android Assistant/Quick Triggers
 Users can trigger a voice note via Google Assistant / Gemini, Quick Settings Tile, Home Screen Widget, or App Shortcut, capturing GPS coordinates alongside pre-transcribed intent text or simultaneous audio recording and on-device Speech-to-Text.
 
 - Define multiplatform `expect`/`actual` interfaces in `:core:platform` for `LocationProvider`, `VoiceCaptureEngine`, `AudioFilePlayer`, and `CaptureNotificationManager`.
@@ -497,7 +497,7 @@ Users can trigger a voice note via Google Assistant / Gemini, Quick Settings Til
 - Post an optional configurable notification with deep-link actions to review or discard the newly staged note.
 - Add unit tests for `CaptureVoiceNoteUseCase` and `VoiceCaptureViewModel` using `FakeLocationProvider` and `FakeVoiceCaptureEngine`, plus documentation in `documentation/voice-capture.md`.
 
-###   Step 3: Implement OpenStreetMap OAuth 2.0 PKCE and OSM v0.6 Network Client
+### ✓ Step 3: Implement OpenStreetMap OAuth 2.0 PKCE and OSM v0.6 Network Client
 The app authenticates users with OpenStreetMap via OAuth 2.0 PKCE and communicates with the OSM API v0.6 (sandbox and production) to fetch nearby notes and upload approved notes.
 
 - Implement `OsmAuthManager` and OAuth 2.0 Authorization Code flow with PKCE (`https://www.openstreetmap.org/oauth2/authorize` and `/oauth2/token`, plus dev sandbox support) in `:core:network` and `:feature:auth`, storing tokens in encrypted platform storage (`EncryptedSharedPreferences` / Keychain).
@@ -508,7 +508,7 @@ The app authenticates users with OpenStreetMap via OAuth 2.0 PKCE and communicat
 - Build the Login / Account screen in `:feature:auth` displaying the authenticated OSM username, active environment (Sandbox vs. Production), and logout controls.
 - Write Ktor `MockEngine` unit tests for OAuth token exchange, note creation, nearby note parsing, and error handling, and document API integration in `documentation/osm-api.md`.
 
-###   Step 4: Build Interactive MapLibre Wrapper and Staged Note Review Workflow
+### ✓ Step 4: Build Interactive MapLibre Wrapper and Staged Note Review Workflow
 Users can browse staged voice notes, listen to the captured audio, edit the transcribed text, adjust the note's location via a draggable MapLibre pin, and inspect nearby open OSM notes before approving.
 
 - Implement the `expect`/`actual` `OsmMapView` composable in `:feature:map` wrapping MapLibre Native with offline tile caching, OSM attribution compliance, nearby note markers, and a draggable marker for the staged note.
@@ -519,7 +519,7 @@ Users can browse staged voice notes, listen to the captured audio, edit the tran
   - Action buttons to "Approve & Upload New Note", "Comment on Existing Nearby Note", or "Discard Note".
 - Add ViewModel unit tests and Compose UI / accessibility tests verifying screen-reader labels, touch targets, coordinate adjustment, and duplicate-note warnings.
 
-###   Step 5: Implement Offline Upload Queue, Audio Purge Lifecycle, and Settings
+### ✓ Step 5: Implement Offline Upload Queue, Audio Purge Lifecycle, and Settings
 Approved notes are uploaded immediately when online or queued for automatic background upload when connectivity returns, and raw audio files are automatically purged upon successful upload.
 
 - Implement `NoteSyncWorker` (`WorkManager` `CoroutineWorker` on Android / background task bridge in `:core:platform`) with network connectivity constraints and exponential backoff.

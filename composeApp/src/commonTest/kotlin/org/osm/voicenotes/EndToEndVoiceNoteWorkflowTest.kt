@@ -1,0 +1,146 @@
+package org.osm.voicenotes
+
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
+import kotlinx.datetime.Instant
+import org.osm.voicenotes.core.model.CardinalDirection
+import org.osm.voicenotes.core.model.CaptureSource
+import org.osm.voicenotes.core.model.NoteStatus
+import org.osm.voicenotes.core.model.OsmEnvironment
+import org.osm.voicenotes.core.model.OsmUserProfile
+import org.osm.voicenotes.core.platform.VoiceCaptureEvent
+import org.osm.voicenotes.core.testing.FakeAudioFilePlayer
+import org.osm.voicenotes.core.testing.FakeBackgroundSyncScheduler
+import org.osm.voicenotes.core.testing.FakeCaptureNotificationManager
+import org.osm.voicenotes.core.testing.FakeHapticFeedbackController
+import org.osm.voicenotes.core.testing.FakeLocationProvider
+import org.osm.voicenotes.core.testing.FakeOsmNotesApiClient
+import org.osm.voicenotes.core.testing.FakeSecureAuthStorage
+import org.osm.voicenotes.core.testing.FakeSettingsStorage
+import org.osm.voicenotes.core.testing.FakeVoiceCaptureEngine
+import org.osm.voicenotes.core.testing.InMemoryVoiceNoteRepository
+import org.osm.voicenotes.feature.capture.CaptureVoiceNoteUseCase
+import org.osm.voicenotes.feature.capture.VoiceCaptureViewModel
+import org.osm.voicenotes.feature.review.NoteReviewViewModel
+import org.osm.voicenotes.feature.review.StagedNotesListViewModel
+import org.osm.voicenotes.feature.review.SyncApprovedNotesUseCase
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/**
+ * End-to-End integration test verifying the complete user journey across modules:
+ * 1. Voice capture via Quick Settings Tile / Assistant (`:feature:capture`)
+ * 2. Local staging of coordinates, `.m4a` audio, and transcription (`:core:database`)
+ * 3. Staged list observation, audio playback, and 5m accessible pin nudge (`:feature:review`)
+ * 4. Authenticated OSM upload and automatic `.m4a` audio purge (`:core:network` + `:core:platform`)
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+class EndToEndVoiceNoteWorkflowTest {
+
+    @Test
+    fun fullVoiceCaptureToMapRefinementToAuthenticatedOsmUploadPurgesLocalAudio() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val scope = TestScope(dispatcher)
+
+        val repository = InMemoryVoiceNoteRepository()
+        val locationProvider = FakeLocationProvider()
+        val voiceEngine = FakeVoiceCaptureEngine()
+        val audioPlayer = FakeAudioFilePlayer()
+        val notificationManager = FakeCaptureNotificationManager()
+        val hapticController = FakeHapticFeedbackController()
+        val syncScheduler = FakeBackgroundSyncScheduler()
+        val settingsStorage = FakeSettingsStorage()
+        val authStorage = FakeSecureAuthStorage(
+            initialProfile = OsmUserProfile(
+                osmUserId = 12345L,
+                displayName = "nick_osm",
+                environment = OsmEnvironment.SANDBOX,
+                accessToken = "e2e_sandbox_token",
+                authenticatedAt = Instant.fromEpochMilliseconds(1_735_400_000_000L)
+            )
+        )
+        val osmApiClient = FakeOsmNotesApiClient().apply {
+            createNoteResult = Result.success(700_800L)
+        }
+
+        val captureUseCase = CaptureVoiceNoteUseCase(
+            repository = repository,
+            locationProvider = locationProvider,
+            voiceCaptureEngine = voiceEngine,
+            notificationManager = notificationManager,
+            hapticController = hapticController,
+            settingsStorage = settingsStorage
+        )
+        val syncUseCase = SyncApprovedNotesUseCase(
+            repository = repository,
+            osmApiClient = osmApiClient,
+            voiceCaptureEngine = voiceEngine,
+            notificationManager = notificationManager,
+            backgroundSyncScheduler = syncScheduler,
+            authStorage = authStorage,
+            settingsStorage = settingsStorage
+        )
+
+        val captureViewModel = VoiceCaptureViewModel(captureUseCase, scope)
+        val listViewModel = StagedNotesListViewModel(repository, settingsStorage, scope)
+        val reviewViewModel = NoteReviewViewModel(
+            repository = repository,
+            osmApiClient = osmApiClient,
+            audioFilePlayer = audioPlayer,
+            voiceCaptureEngine = voiceEngine,
+            notificationManager = notificationManager,
+            settingsStorage = settingsStorage,
+            syncApprovedNotesUseCase = syncUseCase,
+            scope = scope
+        )
+
+        // Step 1: Launch hands-free capture without pre-transcribed text
+        captureViewModel.handleCaptureLaunch(
+            preTranscribedText = null,
+            source = CaptureSource.QUICK_SETTINGS_TILE
+        )
+        advanceUntilIdle()
+
+        voiceEngine.emitEvent(
+            VoiceCaptureEvent.Completed(
+                finalTranscription = "Blocked bike lane at 4th Street hashtag cycleway",
+                audioFilePath = "/data/audio/e2e-note.m4a",
+                durationMillis = 3_600L
+            )
+        )
+        advanceUntilIdle()
+
+        val stagedNote = requireNotNull(captureViewModel.uiState.value.stagedNote)
+        assertEquals(NoteStatus.STAGED_NEEDS_REVIEW, stagedNote.status)
+        assertEquals(1, listViewModel.uiState.value.stagedNeedsReviewCount)
+
+        // Step 2: Open staged note in Review screen, play audio, nudge pin East by 5m, and edit text
+        reviewViewModel.loadNote(stagedNote.id)
+        advanceUntilIdle()
+
+        reviewViewModel.toggleAudioPlayback()
+        advanceUntilIdle()
+        assertTrue(reviewViewModel.uiState.value.audioPlaybackState.isPlaying)
+
+        reviewViewModel.nudgePin(CardinalDirection.EAST, stepMeters = 5.0)
+        reviewViewModel.onEditedTextChanged("Blocked protected bike lane at 4th Street #cycleway")
+        advanceUntilIdle()
+
+        // Step 3: Approve & Upload online
+        reviewViewModel.approveAndUpload(isOnline = true)
+        advanceUntilIdle()
+
+        val finalPersisted = requireNotNull(repository.getNoteById(stagedNote.id))
+        assertEquals(NoteStatus.UPLOADED, finalPersisted.status)
+        assertEquals(700_800L, finalPersisted.uploadedOsmNoteId)
+        assertNull(finalPersisted.audioFilePath)
+        assertTrue("/data/audio/e2e-note.m4a" in voiceEngine.deletedAudioFilePaths)
+        assertEquals(1, osmApiClient.createNoteCalls.size)
+        assertEquals("Blocked protected bike lane at 4th Street #cycleway", osmApiClient.createNoteCalls.first().text)
+    }
+}

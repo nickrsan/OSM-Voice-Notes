@@ -1,0 +1,26 @@
+# Gradle & Kotlin
+.gradle/
+**/build/
+!src/**/build/
+.kotlin/
+
+# Android Studio / IntelliJ IDEA
+*.iml
+.idea/
+local.properties
+*.hprof
+*.apk
+*.aab
+*.ap_
+*.dex
+
+# macOS / Xcode / iOS
+.DS_Store
+iosApp/Pods/
+iosApp/*.xcworkspace
+iosApp/xcuserdata/
+iosApp/DerivedData/
+
+# Temporary outputs
+*.log
+*.tmp

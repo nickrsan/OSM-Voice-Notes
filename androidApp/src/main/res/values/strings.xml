@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">OSM Voice Notes</string>
+    <string name="shortcut_short_label">Capture OSM Note</string>
+    <string name="shortcut_long_label">Capture an OpenStreetMap Voice Note</string>
+    <string name="tile_label">OSM Voice Note</string>
+    <string name="widget_description">One-tap OpenStreetMap Voice Note capture &amp; staged queue count</string>
+</resources>
