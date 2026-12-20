@@ -60,6 +60,36 @@ android {
         versionName = "0.1.0"
     }
 
+    signingConfigs {
+        create("releaseSigning") {
+            val keystorePath = System.getenv("ANDROID_KEYSTORE_PATH")
+            if (!keystorePath.isNullOrBlank() && file(keystorePath).exists()) {
+                storeFile = file(keystorePath)
+                storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("ANDROID_KEY_ALIAS")
+                keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+            }
+        }
+    }
+
+    buildTypes {
+        getByName("debug") {
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-debug"
+        }
+        getByName("release") {
+            isMinifyEnabled = false
+            // Use production keystore when provided via CI secrets; otherwise fall back
+            // to the debug signing key so assembleRelease produces an installable APK out of the box.
+            val releaseSign = signingConfigs.getByName("releaseSigning")
+            signingConfig = if (releaseSign.storeFile != null) {
+                releaseSign
+            } else {
+                signingConfigs.getByName("debug")
+            }
+        }
+    }
+
     sourceSets["main"].apply {
         manifest.srcFile("src/main/AndroidManifest.xml")
         res.srcDirs("src/main/res")

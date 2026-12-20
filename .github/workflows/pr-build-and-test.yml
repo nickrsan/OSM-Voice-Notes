@@ -1,0 +1,75 @@
+name: PR Build and Test
+
+on:
+  pull_request:
+    types:
+      - opened
+      - synchronize
+      - reopened
+      - ready_for_review
+
+# Least-privilege permissions for pull request verification.
+permissions:
+  contents: read
+
+# Cancel in-progress runs on the same pull request when new commits are pushed.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Primary PR verification job.
+  # Note on Secrets & Runner Approval:
+  # 1. For fork PRs, configure Repository Settings -> Actions -> General ->
+  #    "Fork pull request workflows from outside collaborators" -> "Require approval for all outside collaborators"
+  #    so a maintainer approves the runner before execution.
+  # 2. If your repository configures protected CI secrets under the `pr-ci` GitHub Environment,
+  #    GitHub pauses the job until a maintainer approves the environment deployment.
+  build-and-test:
+    name: Build & Run All Tests (KMP + Android)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      # Enforce OpenStreetMap Development Sandbox during all automated CI runs per AGENTS.md.
+      OSM_DEFAULT_ENVIRONMENT: SANDBOX
+      OSM_OAUTH_CLIENT_ID: ${{ secrets.OSM_SANDBOX_OAUTH_CLIENT_ID }}
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Gradle with Dependency Caching
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Grant Execute Permission for Gradle Wrapper
+        run: chmod +x ./gradlew
+
+      - name: Run All Unit, Database, Network, and End-to-End Tests
+        run: ./gradlew testDebugUnitTest --no-daemon --stacktrace
+
+      - name: Assemble Android Debug APK
+        run: ./gradlew :androidApp:assembleDebug --no-daemon --stacktrace
+
+      - name: Upload Test Reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pr-test-reports-${{ github.event.pull_request.number }}
+          path: |
+            **/build/reports/tests/**
+            **/build/test-results/**
+          retention-days: 14
+
+      - name: Upload PR Debug APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: osm-voice-notes-pr-${{ github.event.pull_request.number }}-debug-apk
+          path: androidApp/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
