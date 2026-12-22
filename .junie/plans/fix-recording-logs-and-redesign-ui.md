@@ -563,7 +563,7 @@ I will give you a short checklist after each stage. The full set:
 
 # Delivery Steps
 
-###   Step 1: Add the app-wide object graph and diagnostic logging with export
+### * Step 1: Add the app-wide object graph and diagnostic logging with export
 The app has one shared object graph, writes a redacted diagnostic log, captures crashes, and can show and export the log from Settings.
 
 - Confirm the toolchain first: `./gradlew testDebugUnitTest` must run in the implementing environment.
