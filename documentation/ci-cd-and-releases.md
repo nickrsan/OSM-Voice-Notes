@@ -10,7 +10,7 @@ This document describes the automated GitHub Actions pipelines configured for **
 The `PR Build and Test` workflow triggers automatically on `pull_request` events (`opened`, `synchronize`, `reopened`, and `ready_for_review`).
 
 ### Pipeline Steps
-1. **Checkout & Toolchain**: Checks out the PR head commit (`actions/checkout@v7`), provisions **JDK 21 (Eclipse Temurin)** via `actions/setup-java@v4`, enables Gradle build/dependency caching via `gradle/actions/setup-gradle@v4`, and sets `FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'`.
+1. **Checkout & Toolchain**: Checks out the PR head commit (`actions/checkout@v7`), provisions **JDK 21 (Eclipse Temurin)** via `actions/setup-java@v5`, enables Gradle build/dependency caching via `gradle/actions/setup-gradle@v4`, and sets `FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'`.
 2. **Automated Test Suite (`testDebugUnitTest`)**: Runs all unit, Room KMP (`BundledSQLiteDriver`) database integration (with `core/database/build.gradle.kts` automatically unpacking `androidx.sqlite:sqlite-bundled-jvm` host JNI binaries into `build/sqlite-jni/` and passing `-Djava.library.path`), Ktor `MockEngine` OSM API & OAuth 2.0 PKCE, ViewModel, and end-to-end tests across all `:core:*`, `:feature:*`, `:composeApp`, and `:androidApp` modules.
 3. **Debug APK Compilation (`:androidApp:assembleDebug`)**: Verifies that the Android application compiles and packages cleanly.
 4. **Artifact Publishing**:
