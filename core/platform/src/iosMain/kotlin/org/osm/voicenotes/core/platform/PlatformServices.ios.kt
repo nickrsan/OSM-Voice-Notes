@@ -42,6 +42,8 @@ class IosVoiceCaptureEngine : VoiceCaptureEngine {
 
     override suspend fun stopCaptureSession() = Unit
 
+    override suspend fun cancelCaptureSession() = Unit
+
     override suspend fun deleteAudioFile(audioFilePath: String): Boolean = true
 }
 
@@ -152,6 +154,44 @@ class IosOnDeviceTagSuggestionEngine : OnDeviceTagSuggestionEngine {
     )
 }
 
+/** Placeholder log store: entries are kept in memory and cannot be exported on iOS yet. */
+class IosDiagnosticLogStore : DiagnosticLogStore {
+    private val entries = mutableListOf<LogEntry>()
+
+    override fun write(entry: LogEntry) {
+        entries.add(entry)
+    }
+
+    override suspend fun readRecentEntries(maxEntries: Int): List<LogEntry> = entries.takeLast(maxEntries)
+
+    override suspend fun exportToFile(): String =
+        throw UnsupportedOperationException("Log export is not available on iOS yet.")
+
+    override suspend fun clear() {
+        entries.clear()
+    }
+}
+
+/** Placeholder: iOS permission prompts are not implemented yet, so capture is never blocked. */
+class IosCapturePermissionController : CapturePermissionController {
+    private val allGranted = CapturePermissionStatus(
+        microphoneGranted = true,
+        locationGranted = true,
+        notificationsGranted = true
+    )
+    override val status: StateFlow<CapturePermissionStatus> = MutableStateFlow(allGranted).asStateFlow()
+
+    override suspend fun requestCapturePermissions(): CapturePermissionStatus = allGranted
+
+    override fun openAppPermissionSettings() = Unit
+}
+
+/** Placeholder: transcription of saved audio is not implemented on iOS yet. */
+class IosSpeechTranscriber : SpeechTranscriber {
+    override suspend fun transcribeAudioFile(audioFilePath: String): TranscriptionResult =
+        TranscriptionResult.Failed("Transcription is not available on iOS yet.", isRetryable = false)
+}
+
 actual class PlatformServices {
     actual val locationProvider: LocationProvider = IosLocationProvider()
     actual val voiceCaptureEngine: VoiceCaptureEngine = IosVoiceCaptureEngine()
@@ -162,4 +202,7 @@ actual class PlatformServices {
     actual val secureAuthStorage: SecureAuthStorage = IosSecureAuthStorage()
     actual val settingsStorage: SettingsStorage = IosSettingsStorage()
     actual val tagSuggestionEngine: OnDeviceTagSuggestionEngine = IosOnDeviceTagSuggestionEngine()
+    actual val diagnosticLogStore: DiagnosticLogStore = IosDiagnosticLogStore()
+    actual val capturePermissionController: CapturePermissionController = IosCapturePermissionController()
+    actual val speechTranscriber: SpeechTranscriber = IosSpeechTranscriber()
 }

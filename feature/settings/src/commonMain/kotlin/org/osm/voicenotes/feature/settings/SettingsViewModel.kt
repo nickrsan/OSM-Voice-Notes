@@ -86,6 +86,35 @@ class SettingsViewModel(
         }
     }
 
+    fun setAutoStopOnSilenceEnabled(enabled: Boolean) {
+        scope.launch {
+            settingsStorage.updateSettings { it.copy(autoStopOnSilenceEnabled = enabled) }
+        }
+    }
+
+    fun setSilenceTimeoutSeconds(seconds: Int) {
+        val clamped = seconds.coerceIn(
+            AppSettings.MIN_SILENCE_TIMEOUT_SECONDS,
+            AppSettings.MAX_SILENCE_TIMEOUT_SECONDS
+        )
+        scope.launch {
+            settingsStorage.updateSettings { it.copy(silenceTimeoutSeconds = clamped) }
+        }
+    }
+
+    fun setCaptureSoundCuesEnabled(enabled: Boolean) {
+        scope.launch {
+            settingsStorage.updateSettings { it.copy(captureSoundCuesEnabled = enabled) }
+        }
+    }
+
+    /** Switches the diagnostic log between redacted entries and full note text and coordinates. */
+    fun setDiagnosticFullDetailEnabled(enabled: Boolean) {
+        scope.launch {
+            settingsStorage.updateSettings { it.copy(diagnosticFullDetailEnabled = enabled) }
+        }
+    }
+
     fun setOnDeviceAiModelMode(mode: OnDeviceAiModelMode) {
         scope.launch {
             settingsStorage.updateSettings { it.copy(onDeviceAiModelMode = mode) }

@@ -28,8 +28,26 @@ data class VoiceNote(
     val photoFilePath: String? = null,
     val extractedHashtags: List<String> = emptyList(),
     val createdAt: Instant,
-    val updatedAt: Instant
+    val updatedAt: Instant,
+    val transcriptionStatus: TranscriptionStatus = TranscriptionStatus.COMPLETED
 ) {
+    /** False while there is no real text: such a note must not be sent to OpenStreetMap. */
+    val hasUploadableText: Boolean
+        get() = editedText.isNotBlank() && editedText != FALLBACK_AUDIO_ONLY_TEXT
+
+    /** The note text, or a short explanation of why there is none. */
+    val displayText: String
+        get() = if (hasUploadableText) {
+            editedText
+        } else {
+            when (transcriptionStatus) {
+                TranscriptionStatus.PENDING -> "Transcribing…"
+                TranscriptionStatus.NO_SPEECH -> "Audio only – no speech recognised"
+                TranscriptionStatus.FAILED -> "Couldn't transcribe"
+                TranscriptionStatus.COMPLETED -> "No text yet"
+            }
+        }
+
     /**
      * Distance in meters between the original GPS capture coordinates and the user's refined pin position.
      */

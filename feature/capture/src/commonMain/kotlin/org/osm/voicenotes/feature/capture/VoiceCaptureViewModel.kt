@@ -7,10 +7,14 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.osm.voicenotes.core.model.CaptureSource
 import org.osm.voicenotes.core.model.GeoLocation
 import org.osm.voicenotes.core.model.VoiceNote
+import org.osm.voicenotes.core.platform.AppLog
+import org.osm.voicenotes.core.platform.CapturePermissionController
+import org.osm.voicenotes.core.platform.CapturePermissionStatus
 
 /**
  * UI state for the hands-free Field Capture Overlay (`VoiceCaptureOverlayScreen`).
@@ -22,7 +26,15 @@ data class VoiceCaptureUiState(
     val audioAmplitude: Float = 0.1f,
     val lockedLocation: GeoLocation? = null,
     val stagedNote: VoiceNote? = null,
-    val errorMessage: String? = null
+    val errorMessage: String? = null,
+    /** Length of the recording so far. */
+    val elapsedMillis: Long = 0L,
+    /** A system permission dialog is open; recording has not started. */
+    val isAwaitingPermission: Boolean = false,
+    /** Recording has ended and the note is being written; it must not be interrupted. */
+    val isSaving: Boolean = false,
+    /** Set when recording is impossible because the microphone was denied. */
+    val deniedPermissions: CapturePermissionStatus? = null
 )
 
 /**
@@ -31,12 +43,16 @@ data class VoiceCaptureUiState(
  */
 class VoiceCaptureViewModel(
     private val captureUseCase: CaptureVoiceNoteUseCase,
+    private val permissionController: CapturePermissionController,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 ) {
     private val _uiState = MutableStateFlow(VoiceCaptureUiState())
     val uiState: StateFlow<VoiceCaptureUiState> = _uiState.asStateFlow()
 
     private var activeCaptureJob: Job? = null
+
+    /** Increases with every launch or dismissal, so that a superseded session cannot change the UI. */
+    private var sessionGeneration = 0
 
     /**
      * Entry point called when an Android Assistant App Action, Quick Settings Tile,
@@ -49,8 +65,18 @@ class VoiceCaptureViewModel(
         preTranscribedText: String?,
         source: CaptureSource
     ) {
-        activeCaptureJob?.cancel()
-        if (!preTranscribedText.isNullOrBlank()) {
+        val isInteractive = preTranscribedText.isNullOrBlank()
+        val current = _uiState.value
+        // A second launch of the recorder (icon, tile) leaves the running recording alone.
+        if (isInteractive && (current.isCapturing || current.isAwaitingPermission)) return
+        // Supplied text arriving during a recording: save the recording first.
+        if (current.isCapturing) finishSpeakingNow()
+        // A note that is still being written finishes in the background.
+        if (!_uiState.value.isSaving) activeCaptureJob?.cancel()
+        val generation = ++sessionGeneration
+
+        if (!isInteractive) {
+            requireNotNull(preTranscribedText)
             _uiState.value = VoiceCaptureUiState(
                 isCapturing = true,
                 statusHeadline = "Locking GPS coordinates for Assistant voice note…",
@@ -61,6 +87,7 @@ class VoiceCaptureViewModel(
                     preTranscribedText = preTranscribedText,
                     captureSource = CaptureSource.ASSISTANT_WITH_TEXT
                 )
+                if (generation != sessionGeneration) return@launch
                 result.fold(
                     onSuccess = { note ->
                         _uiState.value = VoiceCaptureUiState(
@@ -86,9 +113,26 @@ class VoiceCaptureViewModel(
             } else {
                 source
             }
+            _uiState.value = VoiceCaptureUiState(
+                isAwaitingPermission = true,
+                statusHeadline = "Checking permissions…"
+            )
             activeCaptureJob = scope.launch {
+                val permissions = permissionController.requestCapturePermissions()
+                if (generation != sessionGeneration) return@launch
+                if (!permissions.microphoneGranted) {
+                    AppLog.warn("Permissions", "Recording blocked: microphone permission denied")
+                    _uiState.value = VoiceCaptureUiState(
+                        statusHeadline = "Microphone permission needed",
+                        deniedPermissions = permissions
+                    )
+                    return@launch
+                }
+                _uiState.value = VoiceCaptureUiState(isCapturing = true, statusHeadline = "Starting…")
+
                 captureUseCase.startInteractiveVoiceCapture(captureSource = resolvedSource)
                     .collect { progress ->
+                        if (generation != sessionGeneration) return@collect
                         when (progress) {
                             is CaptureSessionProgress.AcquiringLocationAndListening -> {
                                 val headline = if (progress.lockedLocation != null) {
@@ -96,12 +140,31 @@ class VoiceCaptureViewModel(
                                 } else {
                                     "Locking GPS & listening… Speak your note"
                                 }
-                                _uiState.value = _uiState.value.copy(
-                                    isCapturing = true,
-                                    statusHeadline = headline,
-                                    lockedLocation = progress.lockedLocation,
-                                    errorMessage = null
-                                )
+                                _uiState.update {
+                                    if (it.isSaving) {
+                                        it.copy(lockedLocation = progress.lockedLocation)
+                                    } else {
+                                        it.copy(
+                                            isCapturing = true,
+                                            statusHeadline = headline,
+                                            lockedLocation = progress.lockedLocation,
+                                            errorMessage = null
+                                        )
+                                    }
+                                }
+                            }
+
+                            is CaptureSessionProgress.Recording -> {
+                                _uiState.update {
+                                    if (it.isSaving) return@update it
+                                    it.copy(
+                                        isCapturing = true,
+                                        statusHeadline = "Recording…",
+                                        elapsedMillis = progress.elapsedMillis,
+                                        audioAmplitude = progress.audioLevel,
+                                        lockedLocation = progress.lockedLocation ?: it.lockedLocation
+                                    )
+                                }
                             }
 
                             is CaptureSessionProgress.LiveTranscriptionUpdate -> {
@@ -143,16 +206,41 @@ class VoiceCaptureViewModel(
      * Stops microphone listening and finalizes the current capture session.
      */
     fun finishSpeakingNow() {
+        if (!_uiState.value.isCapturing) return
+        _uiState.update { it.copy(isCapturing = false, isSaving = true, statusHeadline = "Saving note…") }
         scope.launch {
             captureUseCase.stopInteractiveCapture()
         }
     }
 
+    /** Recording in the background is not supported: leaving the screen stops and saves. */
+    fun onCaptureScreenHidden() {
+        finishSpeakingNow()
+    }
+
+    /** Sends the user to the system settings to grant a denied permission. */
+    fun openPermissionSettings() {
+        permissionController.openAppPermissionSettings()
+    }
+
     /**
-     * Cancels an active capture session and resets UI state.
+     * Closes the capture UI. A recording in progress is cancelled and its audio deleted;
+     * a note that is already being saved is kept.
      */
     fun dismissOverlay() {
-        activeCaptureJob?.cancel()
+        val dismissed = _uiState.value
+        val job = activeCaptureJob
+        sessionGeneration++
         _uiState.value = VoiceCaptureUiState()
+        when {
+            dismissed.isSaving -> Unit
+            dismissed.isCapturing -> scope.launch {
+                // The engine deletes the file first; cancelling the job alone would keep it.
+                captureUseCase.cancelInteractiveCapture()
+                job?.cancel()
+            }
+
+            else -> job?.cancel()
+        }
     }
 }

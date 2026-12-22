@@ -23,6 +23,7 @@ import org.osm.voicenotes.core.model.OsmUserProfile
 import org.osm.voicenotes.core.model.TagChangesetUploadResult
 import org.osm.voicenotes.core.model.TagSuggestionBundle
 import org.osm.voicenotes.core.model.TagUploadTarget
+import org.osm.voicenotes.core.model.TranscriptionStatus
 import org.osm.voicenotes.core.model.VoiceHashtagParser
 import org.osm.voicenotes.core.model.VoiceNote
 import org.osm.voicenotes.core.network.OsmElementApiClient
@@ -33,12 +34,19 @@ import org.osm.voicenotes.core.platform.AudioPlaybackState
 import org.osm.voicenotes.core.platform.BackgroundSyncScheduler
 import org.osm.voicenotes.core.platform.CaptureCue
 import org.osm.voicenotes.core.platform.CaptureNotificationManager
+import org.osm.voicenotes.core.platform.CapturePermissionController
+import org.osm.voicenotes.core.platform.CapturePermissionStatus
+import org.osm.voicenotes.core.platform.DiagnosticLogStore
 import org.osm.voicenotes.core.platform.HapticFeedbackController
 import org.osm.voicenotes.core.platform.LocationProvider
+import org.osm.voicenotes.core.platform.LogEntry
 import org.osm.voicenotes.core.platform.OnDeviceAiRuntimeStatus
 import org.osm.voicenotes.core.platform.OnDeviceTagSuggestionEngine
 import org.osm.voicenotes.core.platform.SecureAuthStorage
 import org.osm.voicenotes.core.platform.SettingsStorage
+import org.osm.voicenotes.core.platform.SpeechTranscriber
+import org.osm.voicenotes.core.platform.TranscriptionResult
+import org.osm.voicenotes.core.platform.TranscriptionScheduler
 import org.osm.voicenotes.core.platform.VoiceCaptureEngine
 import org.osm.voicenotes.core.platform.VoiceCaptureEvent
 
@@ -85,6 +93,8 @@ class FakeVoiceCaptureEngine : VoiceCaptureEngine {
         private set
     var stopInvocations: Int = 0
         private set
+    var cancelInvocations: Int = 0
+        private set
 
     override fun startCaptureSession(noteId: String): Flow<VoiceCaptureEvent> {
         activeSessionNoteId = noteId
@@ -95,6 +105,10 @@ class FakeVoiceCaptureEngine : VoiceCaptureEngine {
         stopInvocations++
     }
 
+    override suspend fun cancelCaptureSession() {
+        cancelInvocations++
+    }
+
     override suspend fun deleteAudioFile(audioFilePath: String): Boolean {
         deletedAudioFilePaths.add(audioFilePath)
         return true
@@ -102,6 +116,42 @@ class FakeVoiceCaptureEngine : VoiceCaptureEngine {
 
     suspend fun emitEvent(event: VoiceCaptureEvent) {
         eventsFlow.emit(event)
+    }
+}
+
+/**
+ * Deterministic fake [CapturePermissionController]. [grantedOnRequest] is what the user
+ * "answers" in the permission dialogs.
+ */
+class FakeCapturePermissionController(
+    var grantedOnRequest: CapturePermissionStatus = CapturePermissionStatus(
+        microphoneGranted = true,
+        locationGranted = true,
+        notificationsGranted = true
+    )
+) : CapturePermissionController {
+    private val _status = MutableStateFlow(
+        CapturePermissionStatus(
+            microphoneGranted = false,
+            locationGranted = false,
+            notificationsGranted = false
+        )
+    )
+    override val status: StateFlow<CapturePermissionStatus> = _status.asStateFlow()
+
+    var requestInvocations: Int = 0
+        private set
+    var openSettingsInvocations: Int = 0
+        private set
+
+    override suspend fun requestCapturePermissions(): CapturePermissionStatus {
+        requestInvocations++
+        _status.value = grantedOnRequest
+        return grantedOnRequest
+    }
+
+    override fun openAppPermissionSettings() {
+        openSettingsInvocations++
     }
 }
 
@@ -170,6 +220,38 @@ class FakeBackgroundSyncScheduler : BackgroundSyncScheduler {
 
     override fun enqueuePendingUploads() {
         enqueueCount++
+    }
+}
+
+/**
+ * In-memory [DiagnosticLogStore] for asserting what was logged and how the log is exported.
+ */
+class RecordingDiagnosticLogStore : DiagnosticLogStore {
+    val entries = mutableListOf<LogEntry>()
+
+    /** Path reported by [exportToFile]; no file is created. */
+    var exportPath: String = "/fake/diagnostics_export/log.txt"
+
+    /** When set, [exportToFile] throws it, to exercise error handling. */
+    var exportFailure: Throwable? = null
+
+    /** All logged messages joined together, convenient for "never contains" assertions. */
+    val allText: String
+        get() = entries.joinToString("\n") { it.message }
+
+    override fun write(entry: LogEntry) {
+        entries.add(entry)
+    }
+
+    override suspend fun readRecentEntries(maxEntries: Int): List<LogEntry> = entries.takeLast(maxEntries)
+
+    override suspend fun exportToFile(): String {
+        exportFailure?.let { throw it }
+        return exportPath
+    }
+
+    override suspend fun clear() {
+        entries.clear()
     }
 }
 
@@ -418,6 +500,62 @@ class InMemoryVoiceNoteRepository : VoiceNoteRepository {
                 updatedAt = updatedAt
             )
         )
+    }
+
+    override suspend fun getNotesByTranscriptionStatus(status: TranscriptionStatus): List<VoiceNote> =
+        notesState.value.values
+            .filter { it.transcriptionStatus == status }
+            .sortedBy { it.createdAt }
+
+    override suspend fun applyTranscriptionResult(
+        noteId: String,
+        rawTranscription: String,
+        status: TranscriptionStatus,
+        updatedAt: Instant
+    ) {
+        val current = notesState.value[noteId] ?: return
+        if (current.status == NoteStatus.DISCARDED) return
+        val editedText = current.editedText.ifBlank {
+            VoiceHashtagParser.normalizeSpokenHashtags(rawTranscription)
+        }
+        upsertNote(
+            current.copy(
+                rawTranscription = rawTranscription,
+                editedText = editedText,
+                extractedHashtags = VoiceHashtagParser.extractHashtags(editedText),
+                transcriptionStatus = status,
+                updatedAt = updatedAt
+            )
+        )
+    }
+}
+
+/**
+ * Deterministic fake [SpeechTranscriber]. Answers [result] for every file, or the entry in
+ * [resultsByPath] when there is one.
+ */
+class FakeSpeechTranscriber(
+    var result: TranscriptionResult = TranscriptionResult.Success("transcribed text")
+) : SpeechTranscriber {
+    val resultsByPath = mutableMapOf<String, TranscriptionResult>()
+    val transcribedPaths = mutableListOf<String>()
+
+    /** Runs while a file is "being transcribed", to simulate the user acting meanwhile. */
+    var whileTranscribing: suspend (String) -> Unit = {}
+
+    override suspend fun transcribeAudioFile(audioFilePath: String): TranscriptionResult {
+        transcribedPaths.add(audioFilePath)
+        whileTranscribing(audioFilePath)
+        return resultsByPath[audioFilePath] ?: result
+    }
+}
+
+/** Deterministic fake [TranscriptionScheduler] recording which notes were queued. */
+class FakeTranscriptionScheduler : TranscriptionScheduler {
+    val enqueuedNoteIds = mutableListOf<String>()
+
+    override fun enqueue(noteId: String) {
+        enqueuedNoteIds.add(noteId)
     }
 }
 

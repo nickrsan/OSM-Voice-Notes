@@ -123,5 +123,18 @@ data class AppSettings(
     val nearbyNotesRadiusMeters: Double = 150.0,
     val aiTagSuggestionsEnabled: Boolean = false,
     val onDeviceAiModelMode: OnDeviceAiModelMode = OnDeviceAiModelMode.AUTO_HYBRID,
-    val downloadedAiModelPath: String? = null
-)
+    val downloadedAiModelPath: String? = null,
+    /** Keeps full note text and exact coordinates in the diagnostic log (redacted by default). */
+    val diagnosticFullDetailEnabled: Boolean = false,
+    /** Ends a recording after [silenceTimeoutSeconds] without speech. */
+    val autoStopOnSilenceEnabled: Boolean = true,
+    /** Between [MIN_SILENCE_TIMEOUT_SECONDS] and [MAX_SILENCE_TIMEOUT_SECONDS]. */
+    val silenceTimeoutSeconds: Int = 4,
+    /** Plays short tones when a recording starts and stops. */
+    val captureSoundCuesEnabled: Boolean = true
+) {
+    companion object {
+        const val MIN_SILENCE_TIMEOUT_SECONDS = 2
+        const val MAX_SILENCE_TIMEOUT_SECONDS = 10
+    }
+}

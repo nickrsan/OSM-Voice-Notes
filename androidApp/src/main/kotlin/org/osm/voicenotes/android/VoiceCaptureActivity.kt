@@ -7,12 +7,10 @@ import androidx.activity.compose.setContent
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import org.osm.voicenotes.android.intent.VoiceCaptureIntentParser
-import org.osm.voicenotes.android.sync.WorkManagerBackgroundSyncScheduler
-import org.osm.voicenotes.core.database.createAndroidVoiceNoteRepository
 import org.osm.voicenotes.core.platform.AndroidCaptureNotificationManager
-import org.osm.voicenotes.core.platform.PlatformServices
+import org.osm.voicenotes.core.platform.AppLog
+import org.osm.voicenotes.core.platform.LogRedaction
 import org.osm.voicenotes.core.ui.OsmVoiceNotesTheme
-import org.osm.voicenotes.feature.capture.CaptureVoiceNoteUseCase
 import org.osm.voicenotes.feature.capture.VoiceCaptureOverlayScreen
 import org.osm.voicenotes.feature.capture.VoiceCaptureViewModel
 
@@ -28,27 +26,23 @@ class VoiceCaptureActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        val repository = createAndroidVoiceNoteRepository(applicationContext)
-        val platformServices = PlatformServices(
-            context = applicationContext,
-            backgroundSyncScheduler = WorkManagerBackgroundSyncScheduler(applicationContext)
-        )
+        viewModel = appGraph.appContainer.quickCaptureViewModel
+        appGraph.capturePermissionController.attach(this)
+        appGraph.resumePendingTranscriptions()
 
-        val captureUseCase = CaptureVoiceNoteUseCase(
-            repository = repository,
-            locationProvider = platformServices.locationProvider,
-            voiceCaptureEngine = platformServices.voiceCaptureEngine,
-            notificationManager = platformServices.captureNotificationManager,
-            hapticController = platformServices.hapticFeedbackController,
-            settingsStorage = platformServices.settingsStorage
-        )
-        viewModel = VoiceCaptureViewModel(captureUseCase = captureUseCase)
-
-        val parsedIntent = VoiceCaptureIntentParser.parse(intent)
-        viewModel.handleCaptureLaunch(
-            preTranscribedText = parsedIntent.preTranscribedText,
-            source = parsedIntent.captureSource
-        )
+        // A recreated activity (rotation) shows the running session; it does not start another.
+        if (savedInstanceState == null) {
+            val parsedIntent = VoiceCaptureIntentParser.parse(intent)
+            AppLog.info(
+                "Intent",
+                "Capture requested by ${intent?.action} as ${parsedIntent.captureSource}; supplied text: " +
+                    LogRedaction.noteText(parsedIntent.preTranscribedText.orEmpty())
+            )
+            viewModel.handleCaptureLaunch(
+                preTranscribedText = parsedIntent.preTranscribedText,
+                source = parsedIntent.captureSource
+            )
+        }
 
         setContent {
             OsmVoiceNotesTheme(darkTheme = true) {
@@ -67,9 +61,15 @@ class VoiceCaptureActivity : ComponentActivity() {
                     onDismissClick = {
                         viewModel.dismissOverlay()
                         finish()
-                    }
+                    },
+                    onOpenPermissionSettingsClick = viewModel::openPermissionSettings
                 )
             }
         }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (!isChangingConfigurations) viewModel.onCaptureScreenHidden()
     }
 }

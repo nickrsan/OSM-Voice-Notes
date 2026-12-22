@@ -5,6 +5,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.datetime.Clock
 import kotlinx.datetime.Instant
 import org.osm.voicenotes.core.model.NoteStatus
+import org.osm.voicenotes.core.model.TranscriptionStatus
 import org.osm.voicenotes.core.model.VoiceHashtagParser
 import org.osm.voicenotes.core.model.VoiceNote
 
@@ -46,6 +47,20 @@ interface VoiceNoteRepository {
     )
     suspend fun markDiscarded(
         noteId: String,
+        updatedAt: Instant = Clock.System.now()
+    )
+
+    /** Notes in the given transcription state, oldest first. */
+    suspend fun getNotesByTranscriptionStatus(status: TranscriptionStatus): List<VoiceNote>
+
+    /**
+     * Records a transcription outcome. The edited text (and its hashtags) is filled from
+     * [rawTranscription] only if it is still blank. Discarded notes are left alone.
+     */
+    suspend fun applyTranscriptionResult(
+        noteId: String,
+        rawTranscription: String,
+        status: TranscriptionStatus,
         updatedAt: Instant = Clock.System.now()
     )
 }
@@ -145,6 +160,27 @@ class DefaultVoiceNoteRepository(
     override suspend fun markDiscarded(noteId: String, updatedAt: Instant) {
         voiceNoteDao.markNoteDiscarded(
             noteId = noteId,
+            updatedAtEpochMillis = updatedAt.toEpochMilliseconds()
+        )
+    }
+
+    override suspend fun getNotesByTranscriptionStatus(status: TranscriptionStatus): List<VoiceNote> =
+        voiceNoteDao.getVoiceNotesByTranscriptionStatus(status.name)
+            .map(VoiceNoteEntity::toDomainModel)
+
+    override suspend fun applyTranscriptionResult(
+        noteId: String,
+        rawTranscription: String,
+        status: TranscriptionStatus,
+        updatedAt: Instant
+    ) {
+        val editedText = VoiceHashtagParser.normalizeSpokenHashtags(rawTranscription)
+        voiceNoteDao.applyTranscriptionResult(
+            noteId = noteId,
+            rawTranscription = rawTranscription,
+            editedText = editedText,
+            hashtagsCsv = VoiceHashtagParser.extractHashtags(editedText).joinToString(","),
+            transcriptionStatus = status.name,
             updatedAtEpochMillis = updatedAt.toEpochMilliseconds()
         )
     }

@@ -40,7 +40,8 @@ fun VoiceCaptureOverlayScreen(
     onStopAndSaveClick: () -> Unit,
     onReviewStagedNoteClick: (String) -> Unit,
     onDismissClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onOpenPermissionSettingsClick: () -> Unit = {}
 ) {
     Surface(
         color = Color(0xFF0D110E),
@@ -70,6 +71,18 @@ fun VoiceCaptureOverlayScreen(
                 }
             )
 
+            if (state.isCapturing) {
+                val elapsedText = formatElapsedTime(state.elapsedMillis)
+                Text(
+                    text = elapsedText,
+                    style = MaterialTheme.typography.displayMedium,
+                    color = Color.White,
+                    modifier = Modifier.semantics {
+                        contentDescription = "Recording time $elapsedText"
+                    }
+                )
+            }
+
             // Immediate GPS Lock Indicator
             state.lockedLocation?.let { location ->
                 GpsConfidenceBadge(location = location)
@@ -97,8 +110,12 @@ fun VoiceCaptureOverlayScreen(
             ) {
                 val transcriptText = when {
                     state.liveTranscription.isNotBlank() -> state.liveTranscription
+                    state.stagedNote != null -> "Your words are added to the note in a moment."
                     state.isCapturing -> "Listening… e.g. \"Missing crosswalk on Oak Street hashtag wheelchair\""
                     state.errorMessage != null -> state.errorMessage
+                    state.deniedPermissions != null ->
+                        "A voice note cannot be recorded without the microphone. " +
+                            "Allow it in the app permissions, then record again."
                     else -> "Speak your observation clearly."
                 }
                 Text(
@@ -116,7 +133,21 @@ fun VoiceCaptureOverlayScreen(
             Spacer(modifier = Modifier.height(4.dp))
 
             // Huge >= 64.dp touch targets for eyes-free outdoor / cycling / driving safety
-            if (state.isCapturing) {
+            if (state.deniedPermissions != null) {
+                Button(
+                    onClick = onOpenPermissionSettingsClick,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 64.dp)
+                        .semantics { contentDescription = "Open app permissions" }
+                ) {
+                    Text(
+                        text = "Open app permissions",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            } else if (state.isCapturing) {
                 Button(
                     onClick = onStopAndSaveClick,
                     colors = ButtonDefaults.buttonColors(
@@ -164,17 +195,32 @@ fun VoiceCaptureOverlayScreen(
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 64.dp)
                     .semantics {
-                        contentDescription = "Close voice capture overlay"
+                        contentDescription = if (state.isCapturing) {
+                            "Cancel and discard this recording"
+                        } else {
+                            "Close voice capture overlay"
+                        }
                     }
             ) {
                 Text(
-                    text = if (state.stagedNote != null) "Done (Review Later)" else "Cancel Capture",
+                    text = when {
+                        state.stagedNote != null -> "Done (Review Later)"
+                        state.isCapturing -> "Cancel and discard"
+                        else -> "Close"
+                    },
                     style = MaterialTheme.typography.titleMedium,
                     color = Color.White
                 )
             }
         }
     }
+}
+
+/** Formats a recording length as `m:ss`. */
+internal fun formatElapsedTime(elapsedMillis: Long): String {
+    val totalSeconds = elapsedMillis / 1_000L
+    val seconds = (totalSeconds % 60L).toString().padStart(2, '0')
+    return "${totalSeconds / 60L}:$seconds"
 }
 
 @Composable

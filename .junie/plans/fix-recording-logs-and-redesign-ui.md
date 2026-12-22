@@ -486,10 +486,10 @@ Solid lines are the capture and transcription flow. Dotted lines are logging; ev
 - **The recognizer may ignore app-supplied audio or segmented mode.** Google's reference says both extras "may have no effect" depending on the recognizer. The continuation loop covers early returns. If the Pixel recognizer ignores the audio source altogether, notes stay audio-only and the log will show it. That would reopen the pipeline choice.
 - **The on-device language pack may be missing.** The transcriber reports it, and the review screen says so.
 - **Level-based silence detection is crude.** Road noise or a radio can hide the end of speech. The 2-minute cap and tap-to-stop bound the damage. The log records the noise floor and threshold, so the values can be tuned from your exports.
-- **Database migration.** A migration test covers version 1 to 2. `fallbackToDestructiveMigration` stays as it is, so a future version bump without a migration would still wipe notes. I recommend removing it; say if you want that included.
+- **Database migration.** A migration test covers version 1 to 2. You approved removing `fallbackToDestructiveMigration` (step 3), so a missed migration fails loudly instead of deleting notes.
 - **Gemini label matching is unverified.** I cannot test whether Gemini resolves "Record Note" to the second icon. It may confuse it with the Pixel Recorder app.
 - **The AppFunctions figures in the follow-up document are as read from Google's pages in this session.** They must be rechecked before that work starts.
-- **Compose test dependencies.** The semantics tests need `ui-test-junit4` and `ui-test-manifest` added to `androidApp`. That is a build configuration change, so I will confirm it with you when stage 5 starts.
+- **Compose test dependencies.** The semantics tests need `ui-test-junit4` and `ui-test-manifest` added to `androidApp`. You approved this change.
 - **Build toolchain.** This planning container has no JDK or Android SDK on the path. The implementing session must confirm it can run `./gradlew testDebugUnitTest` before stage 1.
 - **Map camera feedback.** State updates must not fight an active pan gesture. The `update` block moves the camera only when the state differs from the current target and no gesture is in progress.
 
@@ -563,7 +563,7 @@ I will give you a short checklist after each stage. The full set:
 
 # Delivery Steps
 
-### * Step 1: Add the app-wide object graph and diagnostic logging with export
+### ✓ Step 1: Add the app-wide object graph and diagnostic logging with export
 The app has one shared object graph, writes a redacted diagnostic log, captures crashes, and can show and export the log from Settings.
 
 - Confirm the toolchain first: `./gradlew testDebugUnitTest` must run in the implementing environment.
@@ -580,7 +580,7 @@ The app has one shared object graph, writes a redacted diagnostic log, captures 
 - Tests: facade, redaction, HTTP plugin with MockEngine, log store rolling and export, view model.
 - Write `documentation/diagnostics-and-log-export.md`; add the feature to `FEATURES.md`.
 
-###   Step 2: Request permissions and make recording run until tap or silence
+### ✓ Step 2: Request permissions and make recording run until tap or silence
 Recording asks for its permissions and continues until the user taps stop, stops speaking, or reaches the maximum length.
 
 - Add `CapturePermissionStatus` and `CapturePermissionController` to `PlatformContracts.kt`, and expose the controller on `PlatformServices` (Android, plus an iOS stub).
@@ -598,11 +598,12 @@ Recording asks for its permissions and continues until the user taps stop, stops
 - Tests: detector, permission branches, each end reason, cancel deletes audio.
 - Update `documentation/voice-capture.md` and `FEATURES.md` (F-005, F-006).
 
-###   Step 3: Transcribe saved audio in the background
+### ✓ Step 3: Transcribe saved audio in the background
 Each recorded note is staged at once as "Transcribing…" and receives its text from a background queue that reads the saved audio file.
 
 - Add `TranscriptionStatus`, `VoiceNote.transcriptionStatus` and `VoiceNote.hasUploadableText` to `:core:model`.
 - Add the column to `VoiceNoteEntity`, bump `AppDatabase` to version 2, add `MIGRATION_1_2` in `Migrations.kt`, and export schema `2.json`.
+- Remove `fallbackToDestructiveMigration` from `AppDatabase.buildDatabase` (approved).
 - Add `getNotesByTranscriptionStatus` and `applyTranscriptionResult` to `VoiceNoteDao`, `VoiceNoteRepository` and `InMemoryVoiceNoteRepository`.
 - Add `SpeechTranscriber`, `TranscriptionResult` and `TranscriptionScheduler` to `PlatformContracts.kt`.
 - Add `M4aPcmDecoder` and `AndroidAudioFileSpeechTranscriber`: on-device recognizer preferred, PCM pipe through `EXTRA_AUDIO_SOURCE`, segmented session, continuation loop, watchdog, every callback logged.
@@ -615,6 +616,7 @@ Each recorded note is staged at once as "Transcribing…" and receives its text 
 - Tests: migration, repository, use case, upload guard, an end-to-end record, transcribe, upload flow that ends with the `.m4a` deleted.
 - Patch `VoiceCapturePipelineTest` for the new audio-only expectation.
 - Update `documentation/voice-capture.md`, `documentation/architecture.md` and `FEATURES.md`.
+- Pause here and ask for a test on the Pixel 8a before step 4, because only a real device shows whether the recognizer accepts the saved audio.
 
 ###   Step 4: Add the Record Note launcher icon and replace the App Actions declarations
 A second launcher icon starts a recording immediately, shortcuts work in debug and release builds, and nothing in the app or docs claims an Assistant integration that does not exist.
@@ -633,7 +635,7 @@ A second launcher icon starts a recording immediately, shortcuts work in debug a
 The app follows the system light or dark setting, stays clear of the system bars, and is organised as Record, Notes and Settings tabs with working back navigation.
 
 - Read the approved Canvas mockup in full first, as described in the UI Design tab. Stop and ask if it cannot be read.
-- Confirm the Compose test dependencies with you, then add them to `androidApp`.
+- Add the approved Compose test dependencies to `androidApp`.
 - Patch `ThemeAndComponents.kt`: full light and dark schemes, shapes, extra colour roles, `isSystemInDarkTheme()` default, background `Surface`.
 - Add `OsmIcons.kt`; add the environment chip; make `GpsConfidenceBadge` and `OsmAttributionFooter` use theme roles, with the footer a tappable link.
 - Call `enableEdgeToEdge()` in both activities and remove the forced `darkTheme` arguments.

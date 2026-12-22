@@ -28,6 +28,7 @@ import org.osm.voicenotes.core.model.AppSettings
 import org.osm.voicenotes.core.model.OnDeviceAiModelMode
 import org.osm.voicenotes.core.model.OsmEnvironment
 import org.osm.voicenotes.core.ui.OsmEnvironmentBanner
+import kotlin.math.roundToInt
 
 /**
  * Accessible Settings screen allowing users to configure OpenStreetMap Sandbox vs. Production,
@@ -44,6 +45,10 @@ fun SettingsScreen(
     onToggleAiTagSuggestions: (Boolean) -> Unit = {},
     onSelectAiModelMode: (OnDeviceAiModelMode) -> Unit = {},
     onDownloadOptionalAiModel: () -> Unit = {},
+    onOpenDiagnosticsClick: () -> Unit = {},
+    onToggleAutoStopOnSilence: (Boolean) -> Unit = {},
+    onSelectSilenceTimeoutSeconds: (Int) -> Unit = {},
+    onToggleCaptureSoundCues: (Boolean) -> Unit = {},
     onBackClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -62,6 +67,56 @@ fun SettingsScreen(
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold
             )
+
+            // Recording behaviour: when a note ends and whether tones are played
+            Card(
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(16.dp)
+                ) {
+                    Text(
+                        text = "Recording",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    RecordingSwitchRow(
+                        label = "Stop when I stop speaking",
+                        description = "Toggle stopping the recording on silence",
+                        checked = settings.autoStopOnSilenceEnabled,
+                        onCheckedChange = onToggleAutoStopOnSilence
+                    )
+                    if (settings.autoStopOnSilenceEnabled) {
+                        Text(
+                            text = "Stop after ${settings.silenceTimeoutSeconds} seconds of silence",
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        Slider(
+                            value = settings.silenceTimeoutSeconds.toFloat(),
+                            onValueChange = { onSelectSilenceTimeoutSeconds(it.roundToInt()) },
+                            valueRange = AppSettings.MIN_SILENCE_TIMEOUT_SECONDS.toFloat()..
+                                AppSettings.MAX_SILENCE_TIMEOUT_SECONDS.toFloat(),
+                            steps = AppSettings.MAX_SILENCE_TIMEOUT_SECONDS -
+                                AppSettings.MIN_SILENCE_TIMEOUT_SECONDS - 1,
+                            modifier = Modifier.semantics {
+                                contentDescription = "Seconds of silence before the recording stops"
+                            }
+                        )
+                    }
+                    RecordingSwitchRow(
+                        label = "Tones when recording starts and stops",
+                        description = "Toggle recording start and stop tones",
+                        checked = settings.captureSoundCuesEnabled,
+                        onCheckedChange = onToggleCaptureSoundCues
+                    )
+                    Text(
+                        text = "A recording is never longer than 2 minutes.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
 
             // 1. OpenStreetMap Target Environment
             Card(
@@ -281,6 +336,19 @@ fun SettingsScreen(
                 }
             }
 
+            // 6. Diagnostic log viewer and export
+            OutlinedButton(
+                onClick = onOpenDiagnosticsClick,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .semantics {
+                        contentDescription = "Open diagnostics log"
+                    }
+            ) {
+                Text("Diagnostics & Log Export")
+            }
+
             OutlinedButton(
                 onClick = onBackClick,
                 modifier = Modifier
@@ -293,5 +361,32 @@ fun SettingsScreen(
                 Text("Back to Staged Notes")
             }
         }
+    }
+}
+
+/** A labelled switch whose touch target is at least 48 dp high. */
+@Composable
+private fun RecordingSwitchRow(
+    label: String,
+    description: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 48.dp)
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.weight(1f)
+        )
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            modifier = Modifier.semantics { contentDescription = description }
+        )
     }
 }

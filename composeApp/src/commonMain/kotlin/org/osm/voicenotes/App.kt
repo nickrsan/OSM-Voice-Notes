@@ -14,6 +14,8 @@ import org.osm.voicenotes.feature.auth.OsmAccountScreen
 import org.osm.voicenotes.feature.capture.VoiceCaptureOverlayScreen
 import org.osm.voicenotes.feature.review.NoteReviewDetailScreen
 import org.osm.voicenotes.feature.review.StagedNotesListScreen
+import org.osm.voicenotes.feature.settings.DiagnosticsScreen
+import org.osm.voicenotes.feature.settings.LogExportAction
 import org.osm.voicenotes.feature.settings.SettingsScreen
 
 /**
@@ -25,6 +27,7 @@ sealed interface AppDestination {
     data class NoteReviewDetail(val noteId: String) : AppDestination
     data object OsmAccount : AppDestination
     data object Settings : AppDestination
+    data object Diagnostics : AppDestination
 }
 
 /**
@@ -35,9 +38,15 @@ sealed interface AppDestination {
 fun App(
     appContainer: AppContainer,
     initialDestination: AppDestination = AppDestination.StagedNotesList,
-    onOpenExternalUrl: (String) -> Unit = {}
+    onOpenExternalUrl: (String) -> Unit = {},
+    onShareDiagnosticLog: (filePath: String) -> Unit = {},
+    onSaveDiagnosticLog: (filePath: String) -> Unit = {}
 ) {
-    var currentDestination by remember(initialDestination) { mutableStateOf(initialDestination) }
+    var currentDestination by remember(initialDestination) {
+        // After the screen is recreated (rotation), a running recording must stay reachable.
+        val isRecording = appContainer.voiceCaptureViewModel.uiState.value.isCapturing
+        mutableStateOf(if (isRecording) AppDestination.VoiceCaptureOverlay else initialDestination)
+    }
 
     val authState by appContainer.osmAuthViewModel.uiState.collectAsState()
     LaunchedEffect(authState.pendingAuthorizationUrl) {
@@ -89,7 +98,8 @@ fun App(
                     onDismissClick = {
                         appContainer.voiceCaptureViewModel.dismissOverlay()
                         currentDestination = AppDestination.StagedNotesList
-                    }
+                    },
+                    onOpenPermissionSettingsClick = appContainer.voiceCaptureViewModel::openPermissionSettings
                 )
             }
 
@@ -128,7 +138,8 @@ fun App(
                     onUploadSelectedTagsClick = {
                         appContainer.noteReviewViewModel.uploadSelectedTags(isOnline = true)
                     },
-                    onOpenWikiUrl = onOpenExternalUrl
+                    onOpenWikiUrl = onOpenExternalUrl,
+                    onTranscribeAgainClick = appContainer.noteReviewViewModel::transcribeAgain
                 )
             }
 
@@ -157,8 +168,42 @@ fun App(
                     onDownloadOptionalAiModel = {
                         appContainer.settingsViewModel.downloadOptionalMediaPipeModel()
                     },
+                    onToggleAutoStopOnSilence = appContainer.settingsViewModel::setAutoStopOnSilenceEnabled,
+                    onSelectSilenceTimeoutSeconds = appContainer.settingsViewModel::setSilenceTimeoutSeconds,
+                    onToggleCaptureSoundCues = appContainer.settingsViewModel::setCaptureSoundCuesEnabled,
+                    onOpenDiagnosticsClick = {
+                        currentDestination = AppDestination.Diagnostics
+                    },
                     onBackClick = {
                         currentDestination = AppDestination.StagedNotesList
+                    }
+                )
+            }
+
+            is AppDestination.Diagnostics -> {
+                val diagnosticsViewModel = appContainer.diagnosticsViewModel
+                val diagnosticsState by diagnosticsViewModel.uiState.collectAsState()
+                val settings by appContainer.settingsViewModel.settings.collectAsState()
+
+                LaunchedEffect(Unit) { diagnosticsViewModel.refresh() }
+                LaunchedEffect(diagnosticsState.pendingExport) {
+                    val export = diagnosticsState.pendingExport ?: return@LaunchedEffect
+                    when (export.action) {
+                        LogExportAction.SHARE -> onShareDiagnosticLog(export.filePath)
+                        LogExportAction.SAVE -> onSaveDiagnosticLog(export.filePath)
+                    }
+                    diagnosticsViewModel.consumePendingExport()
+                }
+
+                DiagnosticsScreen(
+                    state = diagnosticsState,
+                    isFullDetailEnabled = settings.diagnosticFullDetailEnabled,
+                    onToggleFullDetail = appContainer.settingsViewModel::setDiagnosticFullDetailEnabled,
+                    onShareClick = diagnosticsViewModel::shareLog,
+                    onSaveClick = diagnosticsViewModel::saveLog,
+                    onClearClick = diagnosticsViewModel::clearLog,
+                    onBackClick = {
+                        currentDestination = AppDestination.Settings
                     }
                 )
             }

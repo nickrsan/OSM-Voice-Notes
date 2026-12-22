@@ -10,7 +10,7 @@
 - **Google Assistant & Gemini Integration**: Say *"OK Google, capture an OpenStreetMap Voice Note"* (via Android App Actions `shortcuts.xml` for `actions.intent.CREATE_THING` and `actions.intent.RECORD_AUDIO`).
 - **Hybrid Voice Pipeline**:
   - **Pre-Transcribed Intent**: If the voice assistant passes transcribed text directly, the app immediately locks high-accuracy GPS coordinates and stages the note locally.
-  - **Live Audio + Speech-to-Text Fallback**: If launched without text—or via the **Quick Settings Tile**, **Home Screen Widget**, **Launcher App Shortcut**, or **In-App Capture Button**—an eyes-free, high-contrast overlay (`>= 64dp` touch targets) records `.m4a` audio alongside live on-device Speech-to-Text (`SpeechRecognizer`).
+  - **Record, then Transcribe**: If launched without text—or via the **Quick Settings Tile**, **Home Screen Widget**, **Launcher App Shortcut**, or **In-App Capture Button**—an eyes-free, high-contrast overlay (`>= 64dp` touch targets) records `.m4a` audio until you tap stop or stop speaking. The text is then transcribed in the background from the saved audio (`SpeechRecognizer`, Android 13+).
 - **Moving-User GPS Accuracy Refinement**: Coordinates are locked the moment you begin speaking (not when you review later) and refined throughout the speech window if a higher-accuracy satellite fix arrives. Captures latitude, longitude, horizontal accuracy (`meters`), compass heading (`degrees`), and travel speed (`m/s`).
 - **Voice-Activated Hashtags**: Automatically converts spoken phrases like *"hashtag wheelchair"* or *"hashtag streetlamp"* into standard OSM hashtags (`#wheelchair`, `#streetlamp`).
 
@@ -61,7 +61,7 @@ You can trigger a voice note in four ways:
 - **Home Screen Widget**: Long-press your home screen -> **Widgets** -> add the **OSM Voice Notes** widget to see your staged note badge count and a large microphone trigger button.
 - **In-App Capture Button**: Open the app and tap the **Capture Voice Note** button.
 
-Speak your observation naturally (for example: *"Missing crosswalk on Main Street near the library, hashtag wheelchair"*). The overlay locks your GPS coordinates immediately, displays a live waveform and transcript, and stages the note locally.
+Speak your observation naturally (for example: *"Missing crosswalk on Main Street near the library, hashtag wheelchair"*). The overlay locks your GPS coordinates immediately, displays the recording time and a level meter, and stages the note locally when you stop. The text appears on the note a little later.
 
 ### 4. Reviewing, Refining & Uploading Notes
 1. Open the **Staged Notes** list when you are back at your desk or stopped safely.
@@ -107,7 +107,7 @@ osm-voice-notes/
 │   ├── model/                  # Domain models (VoiceNote, GeoLocation, OsmTag, OsmPresetAndWikiCatalog)
 │   ├── database/               # Room KMP database (AppDatabase, VoiceNoteDao) with BundledSQLiteDriver
 │   ├── network/                # Ktor OSM Notes API v0.6, Map/Changeset API v0.6 & OAuth 2.0 PKCE
-│   ├── platform/               # expect/actual hardware bridges (GPS, Audio+STT, AI Tag Engine, Sync)
+│   ├── platform/               # expect/actual hardware bridges (GPS, Audio, Transcription, AI Tags, Sync, Logs)
 │   ├── ui/                     # Shared accessible Material3 theme & components
 │   └── testing/                # Deterministic fakes for headless unit & integration testing
 ├── feature/
@@ -154,7 +154,7 @@ osm-voice-notes/
      --es android.intent.extra.TEXT "Bench with backrest near the trailhead" \
      org.osm.voicenotes.android.debug/org.osm.voicenotes.android.VoiceCaptureActivity
 
-   # Trigger interactive in-app audio + live STT capture overlay:
+   # Trigger the interactive audio capture overlay:
    adb shell am start -a org.osm.voicenotes.ACTION_CAPTURE_VOICE_NOTE \
      org.osm.voicenotes.android.debug/org.osm.voicenotes.android.VoiceCaptureActivity
    ```

@@ -46,6 +46,7 @@ import org.osm.voicenotes.core.model.OsmTag
 import org.osm.voicenotes.core.model.TagSuggestionBundle
 import org.osm.voicenotes.core.model.TagUploadNoteDisposition
 import org.osm.voicenotes.core.model.TagUploadTarget
+import org.osm.voicenotes.core.model.TranscriptionStatus
 import org.osm.voicenotes.core.model.VoiceNote
 import org.osm.voicenotes.core.platform.AudioPlaybackState
 import org.osm.voicenotes.core.ui.GpsConfidenceBadge
@@ -209,14 +210,18 @@ fun StagedNoteCard(
             ) {
                 GpsConfidenceBadge(location = note.capturedLocation)
                 Text(
-                    text = if (note.hasPlayableAudio) "Audio (.m4a) + Text" else "Text Only",
+                    text = when {
+                        !note.hasPlayableAudio -> "Text Only"
+                        note.hasUploadableText -> "Audio (.m4a) + Text"
+                        else -> "Audio only"
+                    },
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold
                 )
             }
 
             Text(
-                text = note.editedText,
+                text = note.displayText,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold
             )
@@ -280,6 +285,7 @@ fun NoteReviewDetailScreen(
     onSelectTagUploadDisposition: (TagUploadNoteDisposition) -> Unit = {},
     onUploadSelectedTagsClick: () -> Unit = {},
     onOpenWikiUrl: (String) -> Unit = {},
+    onTranscribeAgainClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val note = state.note
@@ -399,6 +405,15 @@ fun NoteReviewDetailScreen(
             )
         }
 
+        // Why there is no text yet, and what can be done about it
+        if (!state.hasUploadableText) {
+            TranscriptionStatusNotice(
+                note = note,
+                canTranscribeAgain = state.canTranscribeAgain,
+                onTranscribeAgainClick = onTranscribeAgainClick
+            )
+        }
+
         // Editable Transcription Text Field
         OutlinedTextField(
             value = state.editedText,
@@ -463,7 +478,7 @@ fun NoteReviewDetailScreen(
 
         Button(
             onClick = onApproveAndUploadClick,
-            enabled = !state.isSubmitting && !note.requiresManualPinPlacement,
+            enabled = !state.isSubmitting && !note.requiresManualPinPlacement && state.hasUploadableText,
             modifier = Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 56.dp)
@@ -489,6 +504,46 @@ fun NoteReviewDetailScreen(
                 }
         ) {
             Text("Discard Note & Delete Audio")
+        }
+    }
+}
+
+/** Explains a missing transcript and offers to transcribe the recording again. */
+@Composable
+private fun TranscriptionStatusNotice(
+    note: VoiceNote,
+    canTranscribeAgain: Boolean,
+    onTranscribeAgainClick: () -> Unit
+) {
+    Column(
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Text(
+            // The text field may be empty because the user cleared it; say what the note says.
+            text = note.copy(editedText = "").displayText,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold
+        )
+        if (note.transcriptionStatus == TranscriptionStatus.FAILED) {
+            note.lastErrorMessage?.let { reason ->
+                Text(text = reason, style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        Text(
+            text = "A note needs text before it can be uploaded. You can type it yourself.",
+            style = MaterialTheme.typography.bodySmall
+        )
+        if (canTranscribeAgain) {
+            OutlinedButton(
+                onClick = onTranscribeAgainClick,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .semantics { contentDescription = "Transcribe the recording again" }
+            ) {
+                Text("Transcribe again")
+            }
         }
     }
 }

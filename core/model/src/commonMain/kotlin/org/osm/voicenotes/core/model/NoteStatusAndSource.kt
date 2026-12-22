@@ -31,6 +31,25 @@ enum class NoteStatus {
 }
 
 /**
+ * Whether a note's audio has been turned into text. Independent of [NoteStatus], which tracks
+ * review and upload.
+ */
+@Serializable
+enum class TranscriptionStatus {
+    /** Nothing is waiting: the text was transcribed or supplied directly. */
+    COMPLETED,
+
+    /** The audio is waiting for, or undergoing, transcription. */
+    PENDING,
+
+    /** The recognizer heard no speech; the note is audio only. */
+    NO_SPEECH,
+
+    /** Transcription failed and can be tried again. */
+    FAILED
+}
+
+/**
  * Identifies the platform trigger that initiated a voice note capture session.
  */
 @Serializable

@@ -2,6 +2,7 @@ package org.osm.voicenotes.feature.review
 
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -22,6 +23,7 @@ import org.osm.voicenotes.core.model.TagChangesetUploadResult
 import org.osm.voicenotes.core.model.TagSuggestionBundle
 import org.osm.voicenotes.core.model.TagUploadNoteDisposition
 import org.osm.voicenotes.core.model.TagUploadTarget
+import org.osm.voicenotes.core.model.TranscriptionStatus
 import org.osm.voicenotes.core.model.VoiceHashtagParser
 import org.osm.voicenotes.core.model.VoiceNote
 import org.osm.voicenotes.core.network.OsmElementApiClient
@@ -32,6 +34,7 @@ import org.osm.voicenotes.core.platform.CaptureNotificationManager
 import org.osm.voicenotes.core.platform.OnDeviceTagSuggestionEngine
 import org.osm.voicenotes.core.platform.SecureAuthStorage
 import org.osm.voicenotes.core.platform.SettingsStorage
+import org.osm.voicenotes.core.platform.TranscriptionScheduler
 import org.osm.voicenotes.core.platform.VoiceCaptureEngine
 
 /**
@@ -67,7 +70,7 @@ fun buildStagedNoteAccessibilityAnnouncement(
         else -> ", $nearbyOpenNotesCount nearby open OSM notes"
     }
     return "Staged note (${note.status.name}), $accuracyPart, " +
-        "transcription: ${note.editedText}, $audioPart$nearbyPart"
+        "transcription: ${note.displayText}, $audioPart$nearbyPart"
 }
 
 /**
@@ -177,6 +180,16 @@ data class NoteReviewDetailUiState(
 
     val isCommentOnExistingMode: Boolean
         get() = targetExistingOsmNoteId != null
+
+    /** A note needs real text before it can be sent to OpenStreetMap. */
+    val hasUploadableText: Boolean
+        get() = editedText.isNotBlank() && editedText != VoiceNote.FALLBACK_AUDIO_ONLY_TEXT
+
+    /** Offered when there is a recording but no text, and nothing is already working on it. */
+    val canTranscribeAgain: Boolean
+        get() = !hasUploadableText &&
+            note?.hasPlayableAudio == true &&
+            note.transcriptionStatus != TranscriptionStatus.PENDING
 }
 
 /**
@@ -201,11 +214,15 @@ class NoteReviewViewModel(
     private val osmElementApiClient: OsmElementApiClient? = null,
     private val tagSuggestionEngine: OnDeviceTagSuggestionEngine? = null,
     private val authStorage: SecureAuthStorage? = null,
+    private val transcriptionScheduler: TranscriptionScheduler? = null,
     private val clock: Clock = Clock.System,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 ) {
     private val _uiState = MutableStateFlow(NoteReviewDetailUiState())
     val uiState: StateFlow<NoteReviewDetailUiState> = _uiState.asStateFlow()
+
+    /** Watches the open note, so that a transcript arriving in the background is shown. */
+    private var noteObservation: Job? = null
 
     init {
         scope.launch {
@@ -243,7 +260,8 @@ class NoteReviewViewModel(
      * nearby OSM `Node`/`Way`/`Relation` elements.
      */
     fun loadNote(noteId: String) {
-        scope.launch {
+        noteObservation?.cancel()
+        noteObservation = scope.launch {
             val loaded = repository.getNoteById(noteId) ?: return@launch
             val settings = settingsStorage.settings.value
             val offset = GeoLocation.distanceMetersBetween(
@@ -271,16 +289,66 @@ class NoteReviewViewModel(
                 isLoadingTagSuggestions = settings.aiTagSuggestionsEnabled
             )
 
+            // Observe before the slower network lookups, so that no transcript is missed.
+            launch {
+                repository.observeNoteById(noteId).collect { stored ->
+                    if (stored != null) applyTranscriptionUpdate(stored)
+                }
+            }
+
             if (!loaded.requiresManualPinPlacement) {
                 refreshNearbyOpenNotes(loaded.refinedLatitude, loaded.refinedLongitude)
             }
             if (settings.aiTagSuggestionsEnabled) {
                 refreshAiTagSuggestionsAndNearbyElements(
-                    noteText = loaded.editedText,
+                    noteText = _uiState.value.editedText,
                     latitude = loaded.refinedLatitude,
                     longitude = loaded.refinedLongitude
                 )
             }
+        }
+    }
+
+    /**
+     * Copies only what transcription changes into the open note. Other fields may hold newer,
+     * not yet saved, user input. Without this, approving would write the old state back.
+     */
+    private fun applyTranscriptionUpdate(stored: VoiceNote) {
+        val current = _uiState.value
+        val shown = current.note ?: return
+        if (shown.id != stored.id || shown.transcriptionStatus == stored.transcriptionStatus) return
+
+        val text = current.editedText.ifBlank { stored.editedText }
+        val hashtags = VoiceHashtagParser.extractHashtags(text)
+        _uiState.value = current.copy(
+            note = shown.copy(
+                transcriptionStatus = stored.transcriptionStatus,
+                rawTranscription = stored.rawTranscription,
+                lastErrorMessage = stored.lastErrorMessage,
+                editedText = text,
+                extractedHashtags = hashtags
+            ),
+            editedText = text,
+            extractedHashtags = hashtags
+        )
+        if (text != current.editedText) regenerateTagSuggestions()
+    }
+
+    /** Queues the recording for transcription again. */
+    fun transcribeAgain() {
+        val currentNote = _uiState.value.note ?: return
+        val scheduler = transcriptionScheduler ?: return
+        if (!_uiState.value.canTranscribeAgain) return
+        scope.launch {
+            repository.applyTranscriptionResult(
+                noteId = currentNote.id,
+                rawTranscription = currentNote.rawTranscription,
+                status = TranscriptionStatus.PENDING,
+                updatedAt = clock.now()
+            )
+            // Clear the reason of the previous failure.
+            repository.updateStatus(currentNote.id, currentNote.status, null, clock.now())
+            scheduler.enqueue(currentNote.id)
         }
     }
 
@@ -435,6 +503,10 @@ class NoteReviewViewModel(
      */
     fun approveAndUpload(isOnline: Boolean = true) {
         val currentNote = _uiState.value.note ?: return
+        if (!_uiState.value.hasUploadableText) {
+            _uiState.value = _uiState.value.copy(statusMessage = "Add text to the note before uploading it.")
+            return
+        }
         scope.launch {
             _uiState.value = _uiState.value.copy(isSubmitting = true, statusMessage = null)
             audioFilePlayer.stop()

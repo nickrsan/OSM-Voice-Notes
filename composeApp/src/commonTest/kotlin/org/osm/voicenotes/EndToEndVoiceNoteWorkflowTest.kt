@@ -12,10 +12,12 @@ import org.osm.voicenotes.core.model.NoteStatus
 import org.osm.voicenotes.core.model.OsmEnvironment
 import org.osm.voicenotes.core.model.OsmUserProfile
 import org.osm.voicenotes.core.model.TagUploadNoteDisposition
+import org.osm.voicenotes.core.platform.TranscriptionResult
 import org.osm.voicenotes.core.platform.VoiceCaptureEvent
 import org.osm.voicenotes.core.testing.FakeAudioFilePlayer
 import org.osm.voicenotes.core.testing.FakeBackgroundSyncScheduler
 import org.osm.voicenotes.core.testing.FakeCaptureNotificationManager
+import org.osm.voicenotes.core.testing.FakeCapturePermissionController
 import org.osm.voicenotes.core.testing.FakeHapticFeedbackController
 import org.osm.voicenotes.core.testing.FakeLocationProvider
 import org.osm.voicenotes.core.testing.FakeOnDeviceTagSuggestionEngine
@@ -23,9 +25,12 @@ import org.osm.voicenotes.core.testing.FakeOsmElementApiClient
 import org.osm.voicenotes.core.testing.FakeOsmNotesApiClient
 import org.osm.voicenotes.core.testing.FakeSecureAuthStorage
 import org.osm.voicenotes.core.testing.FakeSettingsStorage
+import org.osm.voicenotes.core.testing.FakeSpeechTranscriber
+import org.osm.voicenotes.core.testing.FakeTranscriptionScheduler
 import org.osm.voicenotes.core.testing.FakeVoiceCaptureEngine
 import org.osm.voicenotes.core.testing.InMemoryVoiceNoteRepository
 import org.osm.voicenotes.feature.capture.CaptureVoiceNoteUseCase
+import org.osm.voicenotes.feature.capture.TranscribeStagedNotesUseCase
 import org.osm.voicenotes.feature.capture.VoiceCaptureViewModel
 import org.osm.voicenotes.feature.review.NoteReviewViewModel
 import org.osm.voicenotes.feature.review.StagedNotesListViewModel
@@ -77,7 +82,8 @@ class EndToEndVoiceNoteWorkflowTest {
             voiceCaptureEngine = voiceEngine,
             notificationManager = notificationManager,
             hapticController = hapticController,
-            settingsStorage = settingsStorage
+            settingsStorage = settingsStorage,
+            transcriptionScheduler = FakeTranscriptionScheduler()
         )
         val syncUseCase = SyncApprovedNotesUseCase(
             repository = repository,
@@ -89,7 +95,7 @@ class EndToEndVoiceNoteWorkflowTest {
             settingsStorage = settingsStorage
         )
 
-        val captureViewModel = VoiceCaptureViewModel(captureUseCase, scope)
+        val captureViewModel = VoiceCaptureViewModel(captureUseCase, FakeCapturePermissionController(), scope)
         val listViewModel = StagedNotesListViewModel(repository, settingsStorage, scope)
         val reviewViewModel = NoteReviewViewModel(
             repository = repository,
@@ -148,6 +154,82 @@ class EndToEndVoiceNoteWorkflowTest {
     }
 
     @Test
+    fun recordThenTranscribeThenReviewThenUploadDeletesTheAudio() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val scope = TestScope(dispatcher)
+
+        val repository = InMemoryVoiceNoteRepository()
+        val voiceEngine = FakeVoiceCaptureEngine()
+        val notificationManager = FakeCaptureNotificationManager()
+        val settingsStorage = FakeSettingsStorage()
+        val osmApiClient = FakeOsmNotesApiClient()
+        val transcriber = FakeSpeechTranscriber(TranscriptionResult.Success("lamp out hashtag streetlamp"))
+        val scheduler = FakeTranscriptionScheduler()
+        val authStorage = FakeSecureAuthStorage(
+            initialProfile = OsmUserProfile(
+                osmUserId = 12345L,
+                displayName = "nick_osm",
+                environment = OsmEnvironment.SANDBOX,
+                accessToken = "e2e_sandbox_token",
+                authenticatedAt = Instant.fromEpochMilliseconds(1_735_400_000_000L)
+            )
+        )
+        val captureUseCase = CaptureVoiceNoteUseCase(
+            repository = repository,
+            locationProvider = FakeLocationProvider(),
+            voiceCaptureEngine = voiceEngine,
+            notificationManager = notificationManager,
+            hapticController = FakeHapticFeedbackController(),
+            settingsStorage = settingsStorage,
+            transcriptionScheduler = scheduler
+        )
+        val syncUseCase = SyncApprovedNotesUseCase(
+            repository = repository,
+            osmApiClient = osmApiClient,
+            voiceCaptureEngine = voiceEngine,
+            notificationManager = notificationManager,
+            backgroundSyncScheduler = FakeBackgroundSyncScheduler(),
+            authStorage = authStorage,
+            settingsStorage = settingsStorage
+        )
+        val captureViewModel = VoiceCaptureViewModel(captureUseCase, FakeCapturePermissionController(), scope)
+        val reviewViewModel = NoteReviewViewModel(
+            repository = repository,
+            osmApiClient = osmApiClient,
+            audioFilePlayer = FakeAudioFilePlayer(),
+            voiceCaptureEngine = voiceEngine,
+            notificationManager = notificationManager,
+            settingsStorage = settingsStorage,
+            syncApprovedNotesUseCase = syncUseCase,
+            transcriptionScheduler = scheduler,
+            scope = scope
+        )
+
+        // Record: the note is staged at once, without text.
+        captureViewModel.handleCaptureLaunch(preTranscribedText = null, source = CaptureSource.IN_APP_BUTTON)
+        advanceUntilIdle()
+        voiceEngine.emitEvent(VoiceCaptureEvent.Completed("", "/data/audio/later.m4a", 5_000L))
+        advanceUntilIdle()
+        val noteId = requireNotNull(captureViewModel.uiState.value.stagedNote).id
+        assertEquals(listOf(noteId), scheduler.enqueuedNoteIds)
+
+        // Transcribe while the review screen is open.
+        reviewViewModel.loadNote(noteId)
+        advanceUntilIdle()
+        TranscribeStagedNotesUseCase(repository, transcriber).transcribeNote(noteId)
+        advanceUntilIdle()
+        assertEquals("lamp out #streetlamp", reviewViewModel.uiState.value.editedText)
+
+        // Upload.
+        reviewViewModel.approveAndUpload(isOnline = true)
+        advanceUntilIdle()
+
+        assertEquals("lamp out #streetlamp", osmApiClient.createNoteCalls.single().text)
+        assertEquals(NoteStatus.UPLOADED, requireNotNull(repository.getNoteById(noteId)).status)
+        assertTrue("/data/audio/later.m4a" in voiceEngine.deletedAudioFilePaths)
+    }
+
+    @Test
     fun optInOnDeviceAiTagSuggestionsEndToEndWorkflowWithWikiGuidanceAndPerNoteDispositions() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val scope = TestScope(dispatcher)
@@ -182,7 +264,8 @@ class EndToEndVoiceNoteWorkflowTest {
             voiceCaptureEngine = voiceEngine,
             notificationManager = notificationManager,
             hapticController = hapticController,
-            settingsStorage = settingsStorage
+            settingsStorage = settingsStorage,
+            transcriptionScheduler = FakeTranscriptionScheduler()
         )
         val syncUseCase = SyncApprovedNotesUseCase(
             repository = repository,
@@ -194,7 +277,7 @@ class EndToEndVoiceNoteWorkflowTest {
             settingsStorage = settingsStorage
         )
 
-        val captureViewModel = VoiceCaptureViewModel(captureUseCase, scope)
+        val captureViewModel = VoiceCaptureViewModel(captureUseCase, FakeCapturePermissionController(), scope)
         val reviewViewModel = NoteReviewViewModel(
             repository = repository,
             osmApiClient = osmApiClient,
