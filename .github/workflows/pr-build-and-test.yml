@@ -30,6 +30,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
+      # Opt into Node 24 for JavaScript GitHub Actions to avoid Node 20 deprecation warnings.
+      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
       # Enforce OpenStreetMap Development Sandbox during all automated CI runs per AGENTS.md.
       OSM_DEFAULT_ENVIRONMENT: SANDBOX
       OSM_OAUTH_CLIENT_ID: ${{ secrets.OSM_SANDBOX_OAUTH_CLIENT_ID }}

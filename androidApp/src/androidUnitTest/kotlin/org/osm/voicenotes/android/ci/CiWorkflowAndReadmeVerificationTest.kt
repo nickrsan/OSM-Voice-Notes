@@ -49,6 +49,7 @@ class CiWorkflowAndReadmeVerificationTest {
         assertTrue(content.contains("pull_request:"), "PR workflow must trigger on pull_request")
         assertTrue(content.contains("actions/checkout@v7"), "PR workflow must use actions/checkout@v7 for SHA-256 Git repository compatibility")
         assertTrue(content.contains("java-version: '21'"), "PR workflow must configure JDK 21")
+        assertTrue(content.contains("FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'"), "PR workflow must opt into Node 24 for JavaScript actions")
         assertTrue(content.contains("OSM_DEFAULT_ENVIRONMENT: SANDBOX"), "PR workflow must enforce OSM Sandbox environment")
         assertTrue(content.contains("./gradlew testDebugUnitTest"), "PR workflow must execute testDebugUnitTest")
         assertTrue(content.contains("./gradlew :androidApp:assembleDebug"), "PR workflow must assemble the debug APK")
@@ -65,9 +66,22 @@ class CiWorkflowAndReadmeVerificationTest {
         assertTrue(content.contains("branches:\n      - release"), "Release workflow must trigger on merge/push to the 'release' branch")
         assertTrue(content.contains("actions/checkout@v7"), "Release workflow must use actions/checkout@v7 for SHA-256 Git repository compatibility")
         assertTrue(content.contains("java-version: '21'"), "Release workflow must configure JDK 21")
+        assertTrue(content.contains("FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'"), "Release workflow must opt into Node 24 for JavaScript actions")
         assertTrue(!content.contains("if: \${{ secrets."), "Release workflow must not reference secrets directly inside step-level if: conditions")
         assertTrue(content.contains(":androidApp:assembleRelease"), "Release workflow must assemble the release APK")
         assertTrue(content.contains("actions/upload-artifact@v4"), "Release workflow must attach APK artifacts to the workflow run")
         assertTrue(content.contains("softprops/action-gh-release@v2"), "Release workflow must attach APK files to a GitHub Release")
+    }
+
+    @Test
+    fun `Database Gradle module extracts host sqlite-bundled-jvm natives for unit tests`() {
+        val repoRoot = resolveRepoRoot()
+        val databaseBuildFile = File(repoRoot, "core/database/build.gradle.kts")
+        assertTrue(databaseBuildFile.exists(), "Expected core/database/build.gradle.kts to exist")
+
+        val content = databaseBuildFile.readText()
+        assertTrue(content.contains("sqlite.bundled.jvm"), "Database module must resolve sqlite-bundled-jvm for host unit tests")
+        assertTrue(content.contains("extractSqliteJniForUnitTest"), "Database module must register extractSqliteJniForUnitTest task")
+        assertTrue(content.contains("-Djava.library.path="), "Database module must configure java.library.path for host JVM unit tests")
     }
 }

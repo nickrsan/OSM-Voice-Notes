@@ -30,7 +30,9 @@ class VoiceNoteDatabaseTest {
 
     @AfterTest
     fun tearDown() {
-        database.close()
+        if (::database.isInitialized) {
+            database.close()
+        }
     }
 
     @Test
