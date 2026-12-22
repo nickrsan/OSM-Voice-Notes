@@ -138,6 +138,14 @@ You approved the design in this session's **Canvas**, "OSM Voice Notes – UI mo
 
 The interface stages (5 to 7) build what the mockup shows. If a screen cannot be built as drawn, I will raise it with you before changing the design. Stages 1 to 4 do not depend on the design.
 
+**Where the mockup lives.** It is saved with the planning session in this Air task, not in the repository, and it does not depend on which model is selected. Before stage 5, the implementer reads it in full:
+
+- From the same session: `mcp_air-task-context_read_session_canvas` with `includeContent=true`.
+- From another session in the same task: find the planning session in the task's session list, then `mcp_air-task-context_read_task_session_canvas` with that `sessionId` and `includeContent=true`.
+- Comments left on the mockup: `mcp_air-task-context_list_comment_threads` with `origin=canvasElement`.
+
+If the mockup cannot be read, the implementer stops and asks, and does not build stages 5 to 7 from the tables below alone.
+
 ### Screens
 
 | Screen | Status | Main change |
@@ -624,6 +632,7 @@ A second launcher icon starts a recording immediately, shortcuts work in debug a
 ###   Step 5: Apply the Material 3 theme and the tabbed navigation shell
 The app follows the system light or dark setting, stays clear of the system bars, and is organised as Record, Notes and Settings tabs with working back navigation.
 
+- Read the approved Canvas mockup in full first, as described in the UI Design tab. Stop and ask if it cannot be read.
 - Confirm the Compose test dependencies with you, then add them to `androidApp`.
 - Patch `ThemeAndComponents.kt`: full light and dark schemes, shapes, extra colour roles, `isSystemInDarkTheme()` default, background `Surface`.
 - Add `OsmIcons.kt`; add the environment chip; make `GpsConfidenceBadge` and `OsmAttributionFooter` use theme roles, with the footer a tappable link.
@@ -644,6 +653,7 @@ The review screen shows a working map that pans under a centred pin, with the re
 - Guard the `update` block so that state changes do not fight an active gesture.
 - Update the `OsmMapView` contract comment in `OsmMapContracts.kt`, and keep the iOS stub compiling.
 - Patch `NoteReviewDetailScreen`: top bar with back, fixed map above a scrolling area, 3×3 nudge pad with the existing "Move Pin" descriptions, audio player, text field, collapsible tag suggestions, bottom action bar.
+- Build the layout from the "Note review" screen of the Canvas mockup.
 - Keep every existing callback and view-model behaviour of the review screen.
 - Tests: Robolectric Compose check for the four nudge buttons and the action bar; existing review tests still pass, including audio deletion on upload and discard.
 - Update `documentation/user-guide-review-and-upload.md` and `FEATURES.md` (F-010, F-011).
@@ -651,7 +661,7 @@ The review screen shows a working map that pans under a centred pin, with the re
 ###   Step 7: Add driving mode
 A driving mode offers a near-full-screen target to start and stop notes, a small exit button, and keeps the screen on.
 
-- Add `DrivingModeScreen` to `:feature:capture` with the ready, recording and saved states from the mockup.
+- Add `DrivingModeScreen` to `:feature:capture` with the ready, recording and saved states from the Canvas mockup.
 - Add the driving-mode state to `VoiceCaptureViewModel`: session note count, the 2-second saved confirmation, a tap during it starting the next note.
 - Record with `CaptureSource.DRIVING_MODE`.
 - Wire `AppDestination.DrivingMode` in `App.kt` without the bottom bar; back exits when idle and stops and saves while recording.
