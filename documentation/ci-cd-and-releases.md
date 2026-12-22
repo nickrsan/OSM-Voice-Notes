@@ -10,7 +10,7 @@ This document describes the automated GitHub Actions pipelines configured for **
 The `PR Build and Test` workflow triggers automatically on `pull_request` events (`opened`, `synchronize`, `reopened`, and `ready_for_review`).
 
 ### Pipeline Steps
-1. **Checkout & Toolchain**: Checks out the PR head commit, provisions **JDK 17 (Eclipse Temurin)** via `actions/setup-java@v4`, and enables Gradle build/dependency caching via `gradle/actions/setup-gradle@v4`.
+1. **Checkout & Toolchain**: Checks out the PR head commit (`actions/checkout@v7`), provisions **JDK 21 (Eclipse Temurin)** via `actions/setup-java@v4`, and enables Gradle build/dependency caching via `gradle/actions/setup-gradle@v4`.
 2. **Automated Test Suite (`testDebugUnitTest`)**: Runs all unit, Room KMP (`BundledSQLiteDriver`) database integration, Ktor `MockEngine` OSM API & OAuth 2.0 PKCE, ViewModel, and end-to-end tests across all `:core:*`, `:feature:*`, `:composeApp`, and `:androidApp` modules.
 3. **Debug APK Compilation (`:androidApp:assembleDebug`)**: Verifies that the Android application compiles and packages cleanly.
 4. **Artifact Publishing**:

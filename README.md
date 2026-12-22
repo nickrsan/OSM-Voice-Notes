@@ -88,7 +88,7 @@ Speak your observation naturally (for example: *"Missing crosswalk on Main Stree
 ## Getting Started for Developers
 
 ### Prerequisites
-- **JDK 17** (Eclipse Temurin 17 recommended).
+- **JDK 21** (Eclipse Temurin 21 recommended).
 - **Android SDK** with `compileSdk = 35` (`minSdk = 26`, `targetSdk = 35`).
 - **Android Studio Ladybug (or newer)** / **IntelliJ IDEA** with Kotlin Multiplatform & Compose Multiplatform plugins.
 - *(Optional for iOS target)* **macOS with Xcode 16+** to build the `iosApp` target (`iosArm64`, `iosSimulatorArm64`).
@@ -185,7 +185,7 @@ This repository includes two automated GitHub Actions workflows under [`.github/
 ### 1. Pull Request Build & Test (`.github/workflows/pr-build-and-test.yml`)
 - **Trigger**: Runs when a pull request is opened, updated (`synchronize`), reopened, or marked ready for review.
 - **What It Does**:
-  - Sets up JDK 17 and Gradle dependency caching.
+  - Sets up JDK 21 and Gradle dependency caching.
   - Runs the full multi-module unit, database, network, and end-to-end test suite (`./gradlew testDebugUnitTest`).
   - Verifies that the Android Debug APK compiles cleanly (`./gradlew :androidApp:assembleDebug`).
   - Uploads JUnit test reports and the PR debug APK as workflow artifacts.
