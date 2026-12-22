@@ -27,6 +27,7 @@ When the plan is done:
 | Log contents | Redacted by default, with a Settings switch for full detail. |
 | Navigation | Bottom tabs: Record, Notes, Settings. |
 | Theme | Follows the system light or dark setting. |
+| Interface design | The Canvas mockup, approved with no changes. |
 
 ### Scope
 
@@ -36,7 +37,7 @@ When the plan is done:
 - A new recording engine lifetime, silence detection and deferred transcription.
 - A diagnostic log, crash capture, an in-app viewer and export.
 - A "Record Note" launcher icon, working shortcuts, and removal of the dead App Actions declarations.
-- The Material 3 redesign shown in the Canvas mockup, including the map fixes.
+- The Material 3 redesign shown in the approved Canvas mockup, including the map fixes.
 - Driving mode.
 - Tests, `FEATURES.md`, `README.md`, `documentation/` and a summary report in `.junie/reports/`.
 
@@ -106,7 +107,7 @@ When the plan is done:
 
 **R6. Interface**
 
-- The app follows the Canvas mockup and the UI Design tab.
+- The app follows the approved Canvas mockup and the UI Design tab.
 - All content stays clear of the status bar, camera cutout and gesture bar.
 - The system back gesture goes back one screen instead of closing the app.
 - Tapping a note notification opens that note even when the app is already open.
@@ -133,11 +134,9 @@ When the plan is done:
 
 ### Mockup
 
-The design for approval is in this session's **Canvas**: "OSM Voice Notes – UI mockup for approval". It has a Light / Dark switch. Turn on Comment and click any screen or element to leave feedback on it.
+You approved the design in this session's **Canvas**, "OSM Voice Notes – UI mockup for approval", with no changes. It covers the light and dark variants.
 
-I could not preview the Canvas myself, so tell me if anything in it renders wrongly.
-
-The interface stages (5 to 7) build what the mockup shows. If you ask for changes, I will update the mockup and this tab before those stages start. Stages 1 to 4 do not depend on the design.
+The interface stages (5 to 7) build what the mockup shows. If a screen cannot be built as drawn, I will raise it with you before changing the design. Stages 1 to 4 do not depend on the design.
 
 ### Screens
 
@@ -164,17 +163,17 @@ The interface stages (5 to 7) build what the mockup shows. If you ask for change
 - **Icons** carry text labels.
 - **Layout**: 16 dp margins. Rows that do not fit the Pixel 8a width wrap or scroll.
 
-### Defaults you can change
+### Confirmed choices
 
-These are also listed at the bottom of the mockup.
+You confirmed each of these as shown in the mockup.
 
-| Point | Default in the mockup |
+| Point | Choice |
 |---|---|
-| Middle tab label | "Notes". You called it "Manage". |
+| Middle tab label | "Notes". |
 | Sandbox / Production indicator | A chip in the top bar instead of the full-width banner. Red and "Production – live" in Production. |
 | Account screen | Inside Settings. |
 | Colour source | Fixed OSM-green scheme, not the wallpaper colours. |
-| Start and stop tone | On for every recording, with a Settings switch. I added this; you did not ask for it. |
+| Start and stop tone | On for every recording, with a Settings switch. |
 | Second icon label | "Record Note". It is one string, so it is easy to change after a voice test. |
 
 # Technical Design
@@ -625,7 +624,6 @@ A second launcher icon starts a recording immediately, shortcuts work in debug a
 ###   Step 5: Apply the Material 3 theme and the tabbed navigation shell
 The app follows the system light or dark setting, stays clear of the system bars, and is organised as Record, Notes and Settings tabs with working back navigation.
 
-- Apply any mockup changes you requested before starting.
 - Confirm the Compose test dependencies with you, then add them to `androidApp`.
 - Patch `ThemeAndComponents.kt`: full light and dark schemes, shapes, extra colour roles, `isSystemInDarkTheme()` default, background `Surface`.
 - Add `OsmIcons.kt`; add the environment chip; make `GpsConfidenceBadge` and `OsmAttributionFooter` use theme roles, with the footer a tappable link.
