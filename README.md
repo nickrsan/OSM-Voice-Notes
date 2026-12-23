@@ -6,7 +6,10 @@
 All code here is MIT Licensed and is unrestricted. I will add a formal license file soon.
 
 ## DOWNLOADS
-I have not yet verified much of this codebase. Consider it alpha quality and only suitable for testers and developers, not for public announcements. You may retrieve an android download from the artifacts on the most recent GitHub Actions run. Releases will come later once I have a stable signing key. Regardless, you must know how to sideload apps onto your device to install the Android app. This is now getting harder to do (thanks Google), so if it has been a while since you've sideloaded, look up a current guide.
+I have not yet verified much of this codebase - it is 100% AI-generated and I have no Kotlin experience. Consider it alpha quality and only suitable for testers and developers, not for public announcements. You may retrieve an android download from the artifacts on the most recent GitHub Actions run. Releases will come later once I have a stable signing key. Regardless, you must know how to sideload apps onto your device to install the Android app. This is now getting harder to do (thanks Google), so if it has been a while since you've sideloaded, look up a current guide.
+
+## CONTRIBUTING
+My preference would be initial contributions take the form of a new issue or discussion to get alignment on features and goals before proceeding to development. After that, pull requests are welcome!
 
 ---
 
