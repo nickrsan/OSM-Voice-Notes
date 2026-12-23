@@ -6,8 +6,10 @@ import org.osm.voicenotes.core.model.NoteStatus
 import org.osm.voicenotes.core.model.VoiceNote
 import org.osm.voicenotes.core.network.OsmApiException
 import org.osm.voicenotes.core.network.OsmNotesApiClient
+import org.osm.voicenotes.core.platform.AppLog
 import org.osm.voicenotes.core.platform.BackgroundSyncScheduler
 import org.osm.voicenotes.core.platform.CaptureNotificationManager
+import org.osm.voicenotes.core.platform.LogRedaction
 import org.osm.voicenotes.core.platform.SecureAuthStorage
 import org.osm.voicenotes.core.platform.SettingsStorage
 import org.osm.voicenotes.core.platform.VoiceCaptureEngine
@@ -73,9 +75,18 @@ class SyncApprovedNotesUseCase(
             ?: return SyncOutcome.PermanentFailure(noteId, "Voice note $noteId not found")
 
         if (note.requiresManualPinPlacement) {
+            AppLog.warn("Upload", "Note $noteId blocked: it needs a manual pin")
             return SyncOutcome.PermanentFailure(
                 noteId = noteId,
                 message = "Manual map pin placement is required before uploading a note without GPS."
+            )
+        }
+
+        if (!note.hasUploadableText) {
+            AppLog.warn("Upload", "Note $noteId blocked: it has no text")
+            return SyncOutcome.PermanentFailure(
+                noteId = noteId,
+                message = "Add text to the note before uploading it."
             )
         }
 
@@ -90,6 +101,7 @@ class SyncApprovedNotesUseCase(
         }
 
         if (!isOnline) {
+            AppLog.info("Upload", "Note $noteId queued: device is offline")
             backgroundSyncScheduler.enqueuePendingUploads()
             return SyncOutcome.QueuedOffline(
                 noteId = noteId,
@@ -97,9 +109,13 @@ class SyncApprovedNotesUseCase(
             )
         }
 
-        val profile = authStorage.currentProfile.value
-        if (profile == null || profile.accessToken.isBlank()) {
-            val authMsg = "Sign in to OpenStreetMap to upload approved voice notes."
+        // The note goes to whichever server is selected now, with a sign-in issued by that server.
+        val settings = settingsStorage.settings.value
+        val environment = settings.osmEnvironment
+        val accessToken = authStorage.currentProfile.value?.accessTokenFor(environment)
+        if (accessToken == null) {
+            AppLog.warn("Upload", "Note $noteId waiting: not signed in to ${environment.name}")
+            val authMsg = "Sign in to ${environment.displayName} to upload approved voice notes."
             repository.updateStatus(
                 noteId = noteId,
                 status = NoteStatus.QUEUED_FOR_UPLOAD,
@@ -116,22 +132,28 @@ class SyncApprovedNotesUseCase(
             updatedAt = clock.now()
         )
 
-        val settings = settingsStorage.settings.value
         val targetExistingId = note.targetExistingOsmNoteId
+        AppLog.info(
+            "Upload",
+            "Uploading note $noteId to ${environment.name} " +
+                (if (targetExistingId != null) "as a comment on OSM note #$targetExistingId" else "as a new note") +
+                " at ${LogRedaction.coordinates(note.refinedLatitude, note.refinedLongitude)}: " +
+                LogRedaction.noteText(note.editedText)
+        )
         val apiResult = if (targetExistingId != null) {
             osmApiClient.commentOnNote(
                 osmNoteId = targetExistingId,
                 text = note.editedText,
-                accessToken = profile.accessToken,
-                environment = settings.osmEnvironment
+                accessToken = accessToken,
+                environment = environment
             )
         } else {
             osmApiClient.createNote(
                 latitude = note.refinedLatitude,
                 longitude = note.refinedLongitude,
                 text = note.editedText,
-                accessToken = profile.accessToken,
-                environment = settings.osmEnvironment
+                accessToken = accessToken,
+                environment = environment
             )
         }
 
@@ -142,6 +164,7 @@ class SyncApprovedNotesUseCase(
                 if (!retainAudio && !note.audioFilePath.isNullOrBlank()) {
                     audioDeleted = voiceCaptureEngine.deleteAudioFile(note.audioFilePath!!)
                 }
+                AppLog.info("Upload", "Note $noteId uploaded as OSM note #$remoteOsmNoteId; audio deleted: $audioDeleted")
 
                 repository.markUploaded(
                     noteId = note.id,
@@ -180,6 +203,7 @@ class SyncApprovedNotesUseCase(
     ): SyncOutcome {
         val apiException = error as? OsmApiException
         val now = clock.now()
+        AppLog.warn("Upload", "Upload of note ${note.id} failed (HTTP ${apiException?.httpStatusCode ?: "none"})", error)
 
         return when {
             apiException?.isUnauthorized == true -> {

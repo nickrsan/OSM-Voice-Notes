@@ -13,4 +13,7 @@ expect class PlatformServices {
     val secureAuthStorage: SecureAuthStorage
     val settingsStorage: SettingsStorage
     val tagSuggestionEngine: OnDeviceTagSuggestionEngine
+    val diagnosticLogStore: DiagnosticLogStore
+    val capturePermissionController: CapturePermissionController
+    val speechTranscriber: SpeechTranscriber
 }

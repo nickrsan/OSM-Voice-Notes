@@ -82,13 +82,55 @@ object OfflineTileCacheHelper {
     }
 }
 
+/** A point on the map in WGS84 degrees. */
+data class MapPosition(val latitude: Double, val longitude: Double)
+
+/**
+ * Decides when the map and the note's pin follow each other.
+ *
+ * The pin is drawn at the centre of the map, so panning by hand moves the pin, while a pin moved
+ * by the buttons moves the map. Camera moves the app makes itself are never reported back,
+ * because a reported position is saved to the note.
+ *
+ * @param toleranceMeters Smaller differences are rounding in the map, not a move.
+ */
+class PinCameraSync(private val toleranceMeters: Double = 0.5) {
+    private var isUserMoving = false
+
+    fun onUserGestureStarted() {
+        isUserMoving = true
+    }
+
+    /** The position to save once the map comes to rest, or null when the user has not moved it. */
+    fun onCameraIdle(camera: MapPosition, pin: MapPosition): MapPosition? {
+        if (!isUserMoving) return null
+        isUserMoving = false
+        return camera.takeUnless { isSamePlace(camera, pin) }
+    }
+
+    /** True when the map has to move to show the pin. Never during a gesture. */
+    fun shouldMoveCamera(camera: MapPosition, pin: MapPosition): Boolean =
+        !isUserMoving && !isSamePlace(camera, pin)
+
+    private fun isSamePlace(first: MapPosition, second: MapPosition): Boolean =
+        GeoLocation.distanceMetersBetween(
+            lat1 = first.latitude,
+            lon1 = first.longitude,
+            lat2 = second.latitude,
+            lon2 = second.longitude
+        ) <= toleranceMeters
+}
+
 /**
  * Multiplatform composable rendering an interactive MapLibre OpenStreetMap view with:
- * - Translucent horizontal GPS accuracy circle (`capturedLocation.accuracyMeters`)
- * - Optional compass bearing indicator (`capturedLocation.bearingDegrees`)
- * - Draggable marker for the refined note position (`refinedLatitude`, `refinedLongitude`)
- * - Nearby open OSM note pins (`nearbyOpenNotes`)
- * - Mandatory visible `© OpenStreetMap contributors` attribution footer
+ * - A pin fixed at the centre, marking the refined note position (`refinedLatitude`,
+ *   `refinedLongitude`); panning the map under it reports the new position through `onPinDragged`
+ *   once the map comes to rest
+ * - Translucent GPS accuracy circle (`capturedLocation.accuracyMeters`) around the captured fix
+ * - Chips for nearby open OSM notes (`nearbyOpenNotes`)
+ * - Mandatory visible `© OpenStreetMap contributors` attribution link
+ *
+ * `zoomLevel` only sets the initial zoom; the user's own zoom is kept afterwards.
  */
 @Composable
 expect fun OsmMapView(

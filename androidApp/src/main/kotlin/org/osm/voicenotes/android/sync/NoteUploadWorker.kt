@@ -9,10 +9,9 @@ import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
-import org.osm.voicenotes.core.database.createAndroidVoiceNoteRepository
-import org.osm.voicenotes.core.network.KtorOsmNotesApiClient
+import org.osm.voicenotes.android.appGraph
+import org.osm.voicenotes.core.platform.AppLog
 import org.osm.voicenotes.core.platform.BackgroundSyncScheduler
-import org.osm.voicenotes.core.platform.PlatformServices
 import org.osm.voicenotes.feature.review.SyncApprovedNotesUseCase
 import org.osm.voicenotes.feature.review.SyncOutcome
 import java.util.concurrent.TimeUnit
@@ -52,24 +51,12 @@ class NoteUploadWorker(
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result {
-        val repository = createAndroidVoiceNoteRepository(applicationContext)
-        val scheduler = WorkManagerBackgroundSyncScheduler(applicationContext)
-        val platformServices = PlatformServices(
-            context = applicationContext,
-            backgroundSyncScheduler = scheduler
-        )
-        val syncUseCase = SyncApprovedNotesUseCase(
-            repository = repository,
-            osmApiClient = KtorOsmNotesApiClient(),
-            voiceCaptureEngine = platformServices.voiceCaptureEngine,
-            notificationManager = platformServices.captureNotificationManager,
-            backgroundSyncScheduler = scheduler,
-            authStorage = platformServices.secureAuthStorage,
-            settingsStorage = platformServices.settingsStorage
-        )
+        val syncUseCase = applicationContext.appGraph.appContainer.syncApprovedNotesUseCase
 
         val outcomes = syncUseCase.syncAllQueuedNotes(isOnline = true)
-        return when (NoteSyncOutcomeClassifier.classifyBatch(outcomes)) {
+        val decision = NoteSyncOutcomeClassifier.classifyBatch(outcomes)
+        AppLog.info("Upload", "Background upload processed ${outcomes.size} note(s): $decision")
+        return when (decision) {
             WorkerBatchDecision.SUCCESS -> Result.success()
             WorkerBatchDecision.RETRY_WITH_BACKOFF -> Result.retry()
         }
@@ -114,6 +101,8 @@ class WorkManagerBackgroundSyncScheduler(
                     ExistingWorkPolicy.KEEP,
                     request
                 )
+        }.onFailure { error ->
+            AppLog.warn("Upload", "Unable to schedule the background upload", error)
         }
     }
 }

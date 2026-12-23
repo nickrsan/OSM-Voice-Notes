@@ -67,6 +67,25 @@ enum class OsmEnvironment(
 }
 
 /**
+ * OAuth 2.0 client IDs of this app's registrations on OpenStreetMap, one per [OsmEnvironment],
+ * because the Sandbox and Production are separate servers with separate registrations.
+ *
+ * The values are supplied when the app is built. A blank value means that the build has no ID
+ * for that server, so signing in to it is not possible. The IDs are public identifiers: the
+ * app signs in with PKCE and has no client secret.
+ */
+data class OsmOAuthClientIds(
+    val sandbox: String = "",
+    val production: String = ""
+) {
+    /** The client ID registered on the server of [environment]; blank if there is none. */
+    fun forEnvironment(environment: OsmEnvironment): String = when (environment) {
+        OsmEnvironment.SANDBOX -> sandbox
+        OsmEnvironment.PRODUCTION -> production
+    }
+}
+
+/**
  * Authenticated OpenStreetMap user profile and OAuth2 token metadata.
  */
 @Serializable
@@ -79,6 +98,14 @@ data class OsmUserProfile(
     val scope: String = "write_notes write_api read_prefs",
     val authenticatedAt: Instant
 ) {
+    /**
+     * The token to send to the server of [target], or null if this sign-in cannot be used there.
+     * A token is only ever sent to the server that issued it, so requests take it from here
+     * rather than from [accessToken].
+     */
+    fun accessTokenFor(target: OsmEnvironment): String? =
+        accessToken.takeIf { target == environment && it.isNotBlank() }
+
     /**
      * True if the active OAuth 2.0 token includes `write_api` permission required for
      * opening OSM changesets and uploading tags to `Node`, `Way`, or `Relation` elements.
@@ -123,5 +150,18 @@ data class AppSettings(
     val nearbyNotesRadiusMeters: Double = 150.0,
     val aiTagSuggestionsEnabled: Boolean = false,
     val onDeviceAiModelMode: OnDeviceAiModelMode = OnDeviceAiModelMode.AUTO_HYBRID,
-    val downloadedAiModelPath: String? = null
-)
+    val downloadedAiModelPath: String? = null,
+    /** Keeps full note text and exact coordinates in the diagnostic log (redacted by default). */
+    val diagnosticFullDetailEnabled: Boolean = false,
+    /** Ends a recording after [silenceTimeoutSeconds] without speech. */
+    val autoStopOnSilenceEnabled: Boolean = true,
+    /** Between [MIN_SILENCE_TIMEOUT_SECONDS] and [MAX_SILENCE_TIMEOUT_SECONDS]. */
+    val silenceTimeoutSeconds: Int = 4,
+    /** Plays short tones when a recording starts and stops. */
+    val captureSoundCuesEnabled: Boolean = true
+) {
+    companion object {
+        const val MIN_SILENCE_TIMEOUT_SECONDS = 2
+        const val MAX_SILENCE_TIMEOUT_SECONDS = 10
+    }
+}

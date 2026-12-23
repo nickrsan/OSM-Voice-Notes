@@ -33,6 +33,10 @@ kotlin {
             implementation(libs.androidx.lifecycle.viewmodel)
             implementation(libs.androidx.lifecycle.runtime.compose)
         }
+        androidMain.dependencies {
+            // BackHandler for the system back gesture.
+            implementation(libs.androidx.activity.compose)
+        }
         commonTest.dependencies {
             implementation(projects.core.testing)
             implementation(libs.kotlin.test)

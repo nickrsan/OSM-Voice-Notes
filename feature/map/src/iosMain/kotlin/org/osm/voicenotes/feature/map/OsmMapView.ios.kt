@@ -43,7 +43,7 @@ actual fun OsmMapView(
                 .padding(16.dp)
         )
         OsmAttributionFooter(
-            modifier = Modifier.align(Alignment.BottomCenter)
+            modifier = Modifier.align(Alignment.BottomEnd)
         )
     }
 }

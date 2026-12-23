@@ -35,6 +35,12 @@ interface LocationProvider {
 sealed interface VoiceCaptureEvent {
     data object ListeningStarted : VoiceCaptureEvent
 
+    /** A microphone level reading, on the 0..1 scale of [normalizeAmplitude]. */
+    data class AudioLevel(
+        val normalizedLevel: Float,
+        val elapsedMillis: Long
+    ) : VoiceCaptureEvent
+
     data class PartialTranscription(
         val text: String,
         val audioAmplitude: Float
@@ -55,12 +61,57 @@ sealed interface VoiceCaptureEvent {
 }
 
 /**
- * Coordinates simultaneous raw audio file recording (`.m4a`) and on-device Speech-to-Text (`SpeechRecognizer`).
+ * Records a voice note to an `.m4a` file. The caller decides when the recording ends.
  */
 interface VoiceCaptureEngine {
     fun startCaptureSession(noteId: String): Flow<VoiceCaptureEvent>
+
+    /** Finishes the file and emits [VoiceCaptureEvent.Completed] on the session flow. */
     suspend fun stopCaptureSession()
+
+    /** Stops recording and deletes the partial file. No completion event is emitted. */
+    suspend fun cancelCaptureSession()
+
     suspend fun deleteAudioFile(audioFilePath: String): Boolean
+}
+
+/** Outcome of turning one recorded file into text. */
+sealed interface TranscriptionResult {
+    data class Success(val text: String) : TranscriptionResult
+
+    /** The recognizer worked but heard no words. */
+    data object NoSpeech : TranscriptionResult
+
+    /** [reason] is shown to the user; [isRetryable] is true when trying again might work. */
+    data class Failed(val reason: String, val isRetryable: Boolean) : TranscriptionResult
+}
+
+/** Transcribes a saved recording. Implementations must not create further copies of the audio. */
+interface SpeechTranscriber {
+    suspend fun transcribeAudioFile(audioFilePath: String): TranscriptionResult
+}
+
+/** Queues a staged note whose audio still needs to be turned into text. */
+fun interface TranscriptionScheduler {
+    fun enqueue(noteId: String)
+}
+
+/** Which of the runtime permissions used during capture the user has granted. */
+data class CapturePermissionStatus(
+    val microphoneGranted: Boolean,
+    val locationGranted: Boolean,
+    val notificationsGranted: Boolean
+)
+
+/** Asks for the runtime permissions that capture needs. */
+interface CapturePermissionController {
+    val status: StateFlow<CapturePermissionStatus>
+
+    /** Shows the system dialogs for anything still missing and returns the outcome. */
+    suspend fun requestCapturePermissions(): CapturePermissionStatus
+
+    /** Opens the system settings page where denied permissions can be granted. */
+    fun openAppPermissionSettings()
 }
 
 /**

@@ -4,7 +4,7 @@ import android.content.Intent
 import org.osm.voicenotes.core.model.CaptureSource
 
 /**
- * Result of parsing an incoming Android Assistant / Quick Settings Tile / Widget / Shortcut [Intent].
+ * Result of parsing an incoming launcher icon / Quick Settings Tile / Widget / Shortcut / share [Intent].
  */
 data class ParsedCaptureIntent(
     val preTranscribedText: String?,
@@ -12,9 +12,9 @@ data class ParsedCaptureIntent(
 )
 
 /**
- * Extracts voice assistant pre-transcribed text and identifies the [CaptureSource]
- * from incoming Android intents (`actions.intent.CREATE_THING`, `Intent.EXTRA_TEXT`,
- * Quick Settings Tile, Home Widget, or App Shortcut).
+ * Extracts text supplied with an intent and identifies the [CaptureSource] of incoming Android
+ * intents: the "Record Note" launcher icon, shared text (`Intent.EXTRA_TEXT`), Quick Settings
+ * Tile, Home Widget, or App Shortcut.
  */
 object VoiceCaptureIntentParser {
     const val ACTION_CAPTURE_VOICE_NOTE = "org.osm.voicenotes.action.CAPTURE_VOICE_NOTE"
@@ -56,6 +56,8 @@ object VoiceCaptureIntentParser {
             candidateText != null -> CaptureSource.ASSISTANT_WITH_TEXT
             parsedExplicitSource == CaptureSource.ASSISTANT_WITH_TEXT -> CaptureSource.ASSISTANT_VOICE_FALLBACK
             parsedExplicitSource != null -> parsedExplicitSource
+            // Only the "Record Note" launcher alias sends MAIN to the capture screen.
+            action == Intent.ACTION_MAIN -> CaptureSource.LAUNCHER_ICON
             action == Intent.ACTION_INSERT || action == Intent.ACTION_SEND ->
                 CaptureSource.ASSISTANT_VOICE_FALLBACK
             else -> CaptureSource.APP_SHORTCUT

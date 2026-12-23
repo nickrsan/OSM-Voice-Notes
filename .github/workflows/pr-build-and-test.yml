@@ -34,7 +34,6 @@ jobs:
       FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
       # Enforce OpenStreetMap Development Sandbox during all automated CI runs per AGENTS.md.
       OSM_DEFAULT_ENVIRONMENT: SANDBOX
-      OSM_OAUTH_CLIENT_ID: ${{ secrets.OSM_SANDBOX_OAUTH_CLIENT_ID }}
 
     steps:
       - name: Checkout Repository
@@ -56,6 +55,10 @@ jobs:
         run: ./gradlew testDebugUnitTest --no-daemon --stacktrace
 
       - name: Assemble Android Debug APK
+        # Compiled into the APK. Empty on fork PRs, where the build succeeds without sign-in.
+        env:
+          OSM_SANDBOX_OAUTH_CLIENT_ID: ${{ secrets.OSM_SANDBOX_OAUTH_CLIENT_ID }}
+          OSM_PRODUCTION_OAUTH_CLIENT_ID: ${{ secrets.OSM_PRODUCTION_OAUTH_CLIENT_ID }}
         run: ./gradlew :androidApp:assembleDebug --no-daemon --stacktrace
 
       - name: Upload Test Reports

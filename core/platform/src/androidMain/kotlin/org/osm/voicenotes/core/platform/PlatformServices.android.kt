@@ -10,23 +10,28 @@ import android.content.SharedPreferences
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
+import android.media.AudioManager
 import android.media.MediaPlayer
 import android.media.MediaRecorder
+import android.media.ToneGenerator
 import android.os.Build
-import android.os.Bundle
 import android.os.Looper
+import android.os.Handler
+import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
-import android.speech.RecognitionListener
-import android.speech.RecognizerIntent
-import android.speech.SpeechRecognizer
 import androidx.core.app.NotificationCompat
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.SendChannel
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.datetime.Clock
@@ -44,6 +49,10 @@ import org.osm.voicenotes.core.model.TagSuggestionBundle
 import org.osm.voicenotes.core.model.VoiceNote
 import java.io.File
 import kotlin.coroutines.resume
+
+/** Records a failure that is deliberately swallowed, so that it is still visible in the log. */
+private fun <T> Result<T>.logFailure(tag: String, message: String): Result<T> =
+    onFailure { error -> AppLog.warn(tag, message, error) }
 
 /**
  * Android implementation of [LocationProvider] using Android's `LocationManager`
@@ -79,6 +88,7 @@ class AndroidLocationProvider(
                         else -> null
                     }
                     if (provider == null) {
+                        AppLog.warn("Gps", "No location provider is enabled")
                         if (cont.isActive) cont.resume(null)
                     } else {
                         locationManager.requestLocationUpdates(
@@ -92,9 +102,11 @@ class AndroidLocationProvider(
                             locationManager.removeUpdates(listener)
                         }
                     }
-                } catch (_: SecurityException) {
+                } catch (error: SecurityException) {
+                    AppLog.warn("Gps", "Location permission missing", error)
                     if (cont.isActive) cont.resume(null)
-                } catch (_: Throwable) {
+                } catch (error: Throwable) {
+                    AppLog.warn("Gps", "Unable to request a location fix", error)
                     if (cont.isActive) cont.resume(null)
                 }
             }
@@ -130,16 +142,19 @@ class AndroidLocationProvider(
                     Looper.getMainLooper()
                 )
             }
-        } catch (_: SecurityException) {
+        } catch (error: SecurityException) {
             // Handled gracefully by fallback in CaptureVoiceNoteUseCase
-        } catch (_: Throwable) {
+            AppLog.warn("Gps", "Location permission missing for capture window updates", error)
+        } catch (error: Throwable) {
             // Ignored on headless/unit environments
+            AppLog.warn("Gps", "Unable to observe capture window locations", error)
         }
 
         awaitClose {
             try {
                 locationManager.removeUpdates(listener)
-            } catch (_: Throwable) {
+            } catch (error: Throwable) {
+                AppLog.warn("Gps", "Unable to remove location updates", error)
             }
         }
     }
@@ -152,13 +167,16 @@ class AndroidLocationProvider(
                 LocationManager.NETWORK_PROVIDER,
                 LocationManager.PASSIVE_PROVIDER
             ).mapNotNull { provider ->
-                runCatching { locationManager.getLastKnownLocation(provider) }.getOrNull()
+                runCatching { locationManager.getLastKnownLocation(provider) }
+                    .logFailure("Gps", "Unable to read last known $provider location")
+                    .getOrNull()
             }
             val nowMillis = System.currentTimeMillis()
             candidates
                 .filter { nowMillis - it.time <= 30_000L }
                 .minByOrNull { it.accuracy }
-        } catch (_: SecurityException) {
+        } catch (error: SecurityException) {
+            AppLog.warn("Gps", "Location permission missing for last known location", error)
             null
         }
     }
@@ -174,160 +192,158 @@ class AndroidLocationProvider(
 }
 
 /**
- * Android implementation of [VoiceCaptureEngine] coordinating compressed `.m4a` recording
- * (`MediaRecorder` AAC) in app-private storage alongside on-device `SpeechRecognizer`.
+ * Android implementation of [VoiceCaptureEngine]: records 16 kHz mono AAC (`.m4a`) with
+ * `MediaRecorder`, which is the only microphone client, and reports the level ten times a second.
+ * Speech is transcribed from the saved file afterwards, not while recording.
  */
 class AndroidVoiceCaptureEngine(
     private val context: Context
 ) : VoiceCaptureEngine {
 
-    private var activeRecorder: MediaRecorder? = null
-    private var activeSpeechRecognizer: SpeechRecognizer? = null
+    /** The recording in progress and the channel its events go to. */
+    private class ActiveRecording(
+        val recorder: MediaRecorder,
+        val audioFile: File,
+        val startedAtMillis: Long,
+        val events: SendChannel<VoiceCaptureEvent>
+    ) {
+        val durationMillis: Long
+            get() = (SystemClock.elapsedRealtime() - startedAtMillis).coerceAtLeast(0L)
+    }
+
+    private var activeRecording: ActiveRecording? = null
 
     override fun startCaptureSession(noteId: String): Flow<VoiceCaptureEvent> = callbackFlow {
+        // Only one recording can use the microphone: save the one that is still running.
+        finishActiveRecording()
+
         val audioDir = File(context.filesDir, "staged_voice_notes").apply { mkdirs() }
         val audioFile = File(audioDir, "$noteId.m4a")
-        val startedAtMillis = System.currentTimeMillis()
-        var latestPartialTranscript = ""
+        var startFailure: Throwable? = null
+        val recorder = runCatching { startRecorder(audioFile) }
+            .onFailure { startFailure = it }
+            .getOrNull()
 
+        if (recorder == null) {
+            AppLog.error("Recorder", "Unable to start audio recording", startFailure)
+            audioFile.delete()
+            trySend(
+                VoiceCaptureEvent.Error(
+                    reason = "Unable to start recording: ${startFailure?.message}",
+                    partialText = null,
+                    audioFilePath = null
+                )
+            )
+            close()
+            awaitClose()
+            return@callbackFlow
+        }
+
+        val recording = ActiveRecording(recorder, audioFile, SystemClock.elapsedRealtime(), channel)
+        activeRecording = recording
+        AppLog.info("Recorder", "Recording to ${audioFile.name}")
         trySend(VoiceCaptureEvent.ListeningStarted)
 
-        val recorder = runCatching {
-            val mediaRecorder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                MediaRecorder(context)
-            } else {
-                @Suppress("DEPRECATION")
-                MediaRecorder()
+        val levelMeter = launch {
+            while (activeRecording === recording) {
+                delay(LEVEL_INTERVAL_MILLIS)
+                if (activeRecording !== recording) break
+                val amplitude = runCatching { recorder.maxAmplitude }
+                    .logFailure("Recorder", "Unable to read the microphone level")
+                    .getOrDefault(0)
+                trySend(VoiceCaptureEvent.AudioLevel(normalizeAmplitude(amplitude), recording.durationMillis))
             }
-            mediaRecorder.apply {
-                setAudioSource(MediaRecorder.AudioSource.MIC)
-                setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
-                setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
-                setAudioEncodingBitRate(96_000)
-                setAudioSamplingRate(44_100)
-                setOutputFile(audioFile.absolutePath)
-                prepare()
-                start()
-            }
-        }.getOrNull()
-        activeRecorder = recorder
-
-        val speechRecognizer = runCatching {
-            if (SpeechRecognizer.isRecognitionAvailable(context)) {
-                SpeechRecognizer.createSpeechRecognizer(context)
-            } else {
-                null
-            }
-        }.getOrNull()
-        activeSpeechRecognizer = speechRecognizer
-
-        if (speechRecognizer != null) {
-            val recognitionIntent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                putExtra(
-                    RecognizerIntent.EXTRA_LANGUAGE_MODEL,
-                    RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
-                )
-                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-            }
-
-            speechRecognizer.setRecognitionListener(object : RecognitionListener {
-                override fun onReadyForSpeech(params: Bundle?) = Unit
-                override fun onBeginningOfSpeech() = Unit
-                override fun onRmsChanged(rmsdB: Float) {
-                    val normalizedAmp = ((rmsdB + 2f) / 12f).coerceIn(0.05f, 1.0f)
-                    trySend(
-                        VoiceCaptureEvent.PartialTranscription(
-                            text = latestPartialTranscript,
-                            audioAmplitude = normalizedAmp
-                        )
-                    )
-                }
-
-                override fun onBufferReceived(buffer: ByteArray?) = Unit
-                override fun onEndOfSpeech() = Unit
-
-                override fun onError(error: Int) {
-                    val durationMillis = (System.currentTimeMillis() - startedAtMillis).coerceAtLeast(0L)
-                    stopAndReleaseRecorder()
-                    trySend(
-                        VoiceCaptureEvent.Error(
-                            reason = "SpeechRecognizer error code $error",
-                            partialText = latestPartialTranscript.takeIf { it.isNotBlank() },
-                            audioFilePath = audioFile.takeIf { it.exists() || recorder != null }?.absolutePath,
-                            durationMillis = durationMillis
-                        )
-                    )
-                    close()
-                }
-
-                override fun onResults(results: Bundle?) {
-                    val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                    val finalTranscript = matches?.firstOrNull()?.trim().orEmpty()
-                        .ifEmpty { latestPartialTranscript }
-                    val durationMillis = (System.currentTimeMillis() - startedAtMillis).coerceAtLeast(0L)
-                    stopAndReleaseRecorder()
-                    trySend(
-                        VoiceCaptureEvent.Completed(
-                            finalTranscription = finalTranscript,
-                            audioFilePath = audioFile.absolutePath,
-                            durationMillis = durationMillis
-                        )
-                    )
-                    close()
-                }
-
-                override fun onPartialResults(partialResults: Bundle?) {
-                    val partial = partialResults
-                        ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                        ?.firstOrNull()
-                        ?.trim()
-                        .orEmpty()
-                    if (partial.isNotEmpty()) {
-                        latestPartialTranscript = partial
-                        trySend(
-                            VoiceCaptureEvent.PartialTranscription(
-                                text = partial,
-                                audioAmplitude = 0.6f
-                            )
-                        )
-                    }
-                }
-
-                override fun onEvent(eventType: Int, params: Bundle?) = Unit
-            })
-
-            runCatching { speechRecognizer.startListening(recognitionIntent) }
         }
 
         awaitClose {
-            stopAndReleaseRecorder()
-            runCatching { activeSpeechRecognizer?.destroy() }
-            activeSpeechRecognizer = null
+            levelMeter.cancel()
+            // The collector went away without stopping: keep the audio, release the microphone.
+            if (activeRecording === recording) {
+                AppLog.warn("Recorder", "Recording abandoned; keeping ${audioFile.name}")
+                releaseRecorder(recording)
+                activeRecording = null
+            }
         }
-    }
+    }.buffer(Channel.UNLIMITED) // Level readings must never push the completion event out.
 
     override suspend fun stopCaptureSession() {
-        stopAndReleaseRecorder()
-        runCatching { activeSpeechRecognizer?.stopListening() }
+        finishActiveRecording()
+    }
+
+    override suspend fun cancelCaptureSession() {
+        val recording = activeRecording ?: return
+        activeRecording = null
+        releaseRecorder(recording)
+        if (recording.audioFile.exists() && !recording.audioFile.delete()) {
+            AppLog.warn("Recorder", "Unable to delete cancelled recording ${recording.audioFile.name}")
+        }
+        AppLog.info("Recorder", "Recording cancelled and discarded")
+        recording.events.close()
     }
 
     override suspend fun deleteAudioFile(audioFilePath: String): Boolean {
         val file = File(audioFilePath)
         return if (file.exists()) {
-            file.delete()
+            val deleted = file.delete()
+            if (!deleted) AppLog.warn("Recorder", "Unable to delete audio file ${file.name}")
+            deleted
         } else {
             true
         }
     }
 
-    private fun stopAndReleaseRecorder() {
-        runCatching {
-            activeRecorder?.stop()
+    private fun startRecorder(audioFile: File): MediaRecorder {
+        val mediaRecorder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            MediaRecorder(context)
+        } else {
+            @Suppress("DEPRECATION")
+            MediaRecorder()
         }
-        runCatching {
-            activeRecorder?.release()
+        try {
+            mediaRecorder.apply {
+                setAudioSource(MediaRecorder.AudioSource.MIC)
+                setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+                setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+                setAudioChannels(1)
+                setAudioEncodingBitRate(64_000)
+                setAudioSamplingRate(16_000)
+                setOutputFile(audioFile.absolutePath)
+                prepare()
+                start()
+            }
+        } catch (error: Exception) {
+            mediaRecorder.release()
+            throw error
         }
-        activeRecorder = null
+        return mediaRecorder
+    }
+
+    private fun finishActiveRecording() {
+        val recording = activeRecording ?: return
+        activeRecording = null
+        val durationMillis = recording.durationMillis
+        releaseRecorder(recording)
+        AppLog.info("Recorder", "Recording stopped after ${durationMillis}ms, ${recording.audioFile.length()} bytes")
+        recording.events.trySend(
+            VoiceCaptureEvent.Completed(
+                finalTranscription = "",
+                audioFilePath = recording.audioFile.absolutePath,
+                durationMillis = durationMillis
+            )
+        )
+        recording.events.close()
+    }
+
+    private fun releaseRecorder(recording: ActiveRecording) {
+        // stop() throws when almost nothing was recorded; the file is then judged by its duration.
+        runCatching { recording.recorder.stop() }
+            .logFailure("Recorder", "Unable to stop audio recording")
+        runCatching { recording.recorder.release() }
+            .logFailure("Recorder", "Unable to release the audio recorder")
+    }
+
+    private companion object {
+        const val LEVEL_INTERVAL_MILLIS = 100L
     }
 }
 
@@ -363,6 +379,7 @@ class AndroidAudioFilePlayer : AudioFilePlayer {
                 )
             }
         }.onFailure { error ->
+            AppLog.warn("Playback", "Unable to play audio recording", error)
             _playbackState.value = AudioPlaybackState(
                 activeAudioFilePath = audioFilePath,
                 isPlaying = false,
@@ -379,12 +396,13 @@ class AndroidAudioFilePlayer : AudioFilePlayer {
                 isPlaying = false,
                 currentPositionMillis = pos
             )
-        }
+        }.logFailure("Playback", "Unable to pause audio playback")
     }
 
     override suspend fun seekTo(positionMillis: Long) {
         val clamped = positionMillis.coerceIn(0L, _playbackState.value.durationMillis.coerceAtLeast(positionMillis))
         runCatching { mediaPlayer?.seekTo(clamped.toInt()) }
+            .logFailure("Playback", "Unable to seek audio playback")
         _playbackState.value = _playbackState.value.copy(currentPositionMillis = clamped)
     }
 
@@ -392,7 +410,7 @@ class AndroidAudioFilePlayer : AudioFilePlayer {
         runCatching {
             mediaPlayer?.stop()
             mediaPlayer?.release()
-        }
+        }.logFailure("Playback", "Unable to stop audio playback")
         mediaPlayer = null
         _playbackState.value = AudioPlaybackState()
     }
@@ -442,7 +460,7 @@ class AndroidCaptureNotificationManager(
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setContentTitle("OSM Voice Note Staged (±${note.capturedLocation.accuracyMeters.toInt()}m)")
-            .setContentText(note.editedText)
+            .setContentText(note.displayText)
             .setSilent(true)
             .setAutoCancel(true)
             .setContentIntent(reviewPendingIntent)
@@ -459,14 +477,18 @@ class AndroidCaptureNotificationManager(
 }
 
 /**
- * Android implementation of [HapticFeedbackController] providing distinct tactile vibration patterns
- * for eyes-free field capture.
+ * Android implementation of [HapticFeedbackController] providing distinct vibration patterns and,
+ * unless switched off, short tones for eyes-free field capture.
+ *
+ * Tones follow the media volume, so that they are heard through a car's Bluetooth audio.
  */
 class AndroidHapticFeedbackController(
-    private val context: Context
+    private val context: Context,
+    private val isSoundEnabled: () -> Boolean = { true }
 ) : HapticFeedbackController {
     @Suppress("DEPRECATION")
     override fun performCue(cue: CaptureCue) {
+        playTone(cue)
         val vibrator = context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator ?: return
         runCatching {
             val pattern = when (cue) {
@@ -480,7 +502,29 @@ class AndroidHapticFeedbackController(
             } else {
                 vibrator.vibrate(pattern, -1)
             }
+        }.logFailure("Haptics", "Unable to vibrate for $cue")
+    }
+
+    /** A GPS lock happens while recording, so it stays silent to keep the tone out of the audio. */
+    private fun playTone(cue: CaptureCue) {
+        if (!isSoundEnabled()) return
+        val tone = when (cue) {
+            CaptureCue.RECORDING_STARTED -> ToneGenerator.TONE_PROP_BEEP
+            CaptureCue.NOTE_STAGED -> ToneGenerator.TONE_PROP_BEEP2
+            CaptureCue.CAPTURE_ERROR -> ToneGenerator.TONE_PROP_NACK
+            CaptureCue.LOCATION_LOCKED -> return
         }
+        runCatching {
+            val generator = ToneGenerator(AudioManager.STREAM_MUSIC, TONE_VOLUME_PERCENT)
+            generator.startTone(tone, TONE_DURATION_MILLIS)
+            Handler(Looper.getMainLooper()).postDelayed({ generator.release() }, TONE_RELEASE_MILLIS)
+        }.logFailure("Haptics", "Unable to play a tone for $cue")
+    }
+
+    private companion object {
+        const val TONE_VOLUME_PERCENT = 80
+        const val TONE_DURATION_MILLIS = 150
+        const val TONE_RELEASE_MILLIS = 500L
     }
 }
 
@@ -536,7 +580,9 @@ class AndroidSecureAuthStorage(
 
     private fun loadStoredProfile(): OsmUserProfile? {
         val raw = prefs.getString(KEY_PROFILE, null) ?: return null
-        return runCatching { json.decodeFromString<OsmUserProfile>(raw) }.getOrNull()
+        return runCatching { json.decodeFromString<OsmUserProfile>(raw) }
+            .logFailure("OAuth", "Unable to read the stored sign-in")
+            .getOrNull()
     }
 
     companion object {
@@ -570,7 +616,9 @@ class AndroidSettingsStorage(
 
     private fun loadStoredSettings(): AppSettings {
         val raw = prefs.getString(KEY_SETTINGS, null) ?: return AppSettings()
-        return runCatching { json.decodeFromString<AppSettings>(raw) }.getOrDefault(AppSettings())
+        return runCatching { json.decodeFromString<AppSettings>(raw) }
+            .logFailure("Settings", "Unable to read stored settings; using defaults")
+            .getOrDefault(AppSettings())
     }
 
     companion object {
@@ -624,7 +672,7 @@ class AndroidOnDeviceTagSuggestionEngine(
                 targetFile.writeText("OSM_ON_DEVICE_MEDIAPIPE_TASK_BUNDLE_V1:$sanitizedName")
             }
             targetFile.absolutePath
-        }
+        }.logFailure("AiTags", "Unable to prepare the optional model")
 
     override suspend fun suggestTags(
         noteText: String,
@@ -649,20 +697,25 @@ class AndroidOnDeviceTagSuggestionEngine(
             nearbyElements = nearbyElements,
             modelBackendLabel = backendLabel
         )
-    }
+    }.logFailure("AiTags", "Unable to suggest tags")
 }
 
 actual class PlatformServices(
     context: Context,
-    actual val backgroundSyncScheduler: BackgroundSyncScheduler
+    actual val backgroundSyncScheduler: BackgroundSyncScheduler,
+    actual val diagnosticLogStore: DiagnosticLogStore,
+    actual val capturePermissionController: CapturePermissionController
 ) {
     private val appContext = context.applicationContext
     actual val locationProvider: LocationProvider = AndroidLocationProvider(appContext)
     actual val voiceCaptureEngine: VoiceCaptureEngine = AndroidVoiceCaptureEngine(appContext)
     actual val audioFilePlayer: AudioFilePlayer = AndroidAudioFilePlayer()
     actual val captureNotificationManager: CaptureNotificationManager = AndroidCaptureNotificationManager(appContext)
-    actual val hapticFeedbackController: HapticFeedbackController = AndroidHapticFeedbackController(appContext)
+    actual val hapticFeedbackController: HapticFeedbackController = AndroidHapticFeedbackController(appContext) {
+        settingsStorage.settings.value.captureSoundCuesEnabled
+    }
     actual val secureAuthStorage: SecureAuthStorage = AndroidSecureAuthStorage(appContext)
     actual val settingsStorage: SettingsStorage = AndroidSettingsStorage(appContext)
     actual val tagSuggestionEngine: OnDeviceTagSuggestionEngine = AndroidOnDeviceTagSuggestionEngine(appContext)
+    actual val speechTranscriber: SpeechTranscriber = AndroidAudioFileSpeechTranscriber(appContext)
 }

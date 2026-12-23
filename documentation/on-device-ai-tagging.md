@@ -22,7 +22,7 @@ When **On-Device AI Tag Suggestions** is enabled, opening any staged voice note 
 - **Custom Tags**: You can toggle any suggested chip on or off, or type a custom `Key` and `Value` and tap **Add** (with a live button to preview the `wiki.openstreetmap.org` page for that key).
 
 ### Choosing a Target Location (New Point) or Existing Object (`Node` / `Way` / `Relation`)
-- **Create New Point (`Node`) at Map Pin**: Creates a new OpenStreetMap `Node` at the draggable map pin's refined coordinates (`refinedLatitude`, `refinedLongitude`). Drawing new lines or polygons is out of scope for new objects.
+- **Create New Point (`Node`) at Map Pin**: Creates a new OpenStreetMap `Node` at the map pin's refined coordinates (`refinedLatitude`, `refinedLongitude`). Drawing new lines or polygons is out of scope for new objects.
 - **Attach to Existing `Node` / `Way` / `Relation`**: Lists nearby existing OpenStreetMap points (`Node`), lines/areas (`Way`), and `Relation`s within 60 meters (fetched from `GET /api/0.6/map.json`), showing their name, type, distance, and existing tags. Selecting an existing object merges your selected tags onto that object while preserving its existing geometry (`nd` refs and `member` refs).
 
 ### Choosing the Per-Note Disposition After Uploading Tags

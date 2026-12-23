@@ -13,7 +13,7 @@ import kotlinx.coroutines.IO
  */
 @Database(
     entities = [VoiceNoteEntity::class],
-    version = 1,
+    version = 2,
     exportSchema = true
 )
 @ConstructedBy(AppDatabaseConstructor::class)
@@ -26,12 +26,15 @@ abstract class AppDatabase : RoomDatabase() {
         /**
          * Configures a platform-supplied [RoomDatabase.Builder] with [BundledSQLiteDriver]
          * and the IO coroutine context for consistent multiplatform SQLite behavior.
+         *
+         * Every version change needs a migration here. There is deliberately no destructive
+         * fallback: a missing migration must fail loudly rather than delete staged notes.
          */
         fun buildDatabase(builder: Builder<AppDatabase>): AppDatabase {
             return builder
                 .setDriver(BundledSQLiteDriver())
                 .setQueryCoroutineContext(Dispatchers.IO)
-                .fallbackToDestructiveMigration(dropAllTables = true)
+                .addMigrations(MIGRATION_1_2)
                 .build()
         }
     }

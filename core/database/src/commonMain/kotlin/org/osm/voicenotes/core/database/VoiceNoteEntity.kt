@@ -1,5 +1,6 @@
 package org.osm.voicenotes.core.database
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -7,6 +8,7 @@ import kotlinx.datetime.Instant
 import org.osm.voicenotes.core.model.CaptureSource
 import org.osm.voicenotes.core.model.GeoLocation
 import org.osm.voicenotes.core.model.NoteStatus
+import org.osm.voicenotes.core.model.TranscriptionStatus
 import org.osm.voicenotes.core.model.VoiceHashtagParser
 import org.osm.voicenotes.core.model.VoiceNote
 
@@ -48,7 +50,10 @@ data class VoiceNoteEntity(
     val photoFilePath: String?,
     val hashtagsCsv: String,
     val createdAtEpochMillis: Long,
-    val updatedAtEpochMillis: Long
+    val updatedAtEpochMillis: Long,
+    /** Name of a [TranscriptionStatus]. Added in database version 2. */
+    @ColumnInfo(defaultValue = "'COMPLETED'")
+    val transcriptionStatus: String = TranscriptionStatus.COMPLETED.name
 ) {
     /**
      * Converts this persistence entity into the domain [VoiceNote] model.
@@ -85,7 +90,8 @@ data class VoiceNoteEntity(
             photoFilePath = photoFilePath,
             extractedHashtags = hashtags,
             createdAt = Instant.fromEpochMilliseconds(createdAtEpochMillis),
-            updatedAt = Instant.fromEpochMilliseconds(updatedAtEpochMillis)
+            updatedAt = Instant.fromEpochMilliseconds(updatedAtEpochMillis),
+            transcriptionStatus = TranscriptionStatus.valueOf(transcriptionStatus)
         )
     }
 
@@ -121,7 +127,8 @@ data class VoiceNoteEntity(
                 photoFilePath = note.photoFilePath,
                 hashtagsCsv = resolvedHashtags.joinToString(","),
                 createdAtEpochMillis = note.createdAt.toEpochMilliseconds(),
-                updatedAtEpochMillis = note.updatedAt.toEpochMilliseconds()
+                updatedAtEpochMillis = note.updatedAt.toEpochMilliseconds(),
+                transcriptionStatus = note.transcriptionStatus.name
             )
         }
     }

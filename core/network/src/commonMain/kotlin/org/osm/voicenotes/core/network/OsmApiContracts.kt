@@ -3,6 +3,7 @@ package org.osm.voicenotes.core.network
 import org.osm.voicenotes.core.model.NearbyOsmElement
 import org.osm.voicenotes.core.model.NearbyOsmNote
 import org.osm.voicenotes.core.model.OsmEnvironment
+import org.osm.voicenotes.core.model.OsmOAuthClientIds
 import org.osm.voicenotes.core.model.OsmUserProfile
 import org.osm.voicenotes.core.model.TagChangesetUploadResult
 import org.osm.voicenotes.core.model.TagUploadTarget
@@ -57,10 +58,14 @@ interface OsmOAuthClient {
         environment: OsmEnvironment = OsmEnvironment.SANDBOX
     ): String
 
+    /**
+     * Exchanges [code] for a token on the server where the sign-in started, using that server's
+     * entry in [clientIds]. The user may have selected another server in the meantime.
+     */
     suspend fun handleAuthorizationCallback(
         code: String,
         state: String,
-        clientId: String,
+        clientIds: OsmOAuthClientIds,
         redirectUri: String = OsmEnvironment.DEFAULT_OAUTH_REDIRECT_URI
     ): Result<OsmUserProfile>
 }

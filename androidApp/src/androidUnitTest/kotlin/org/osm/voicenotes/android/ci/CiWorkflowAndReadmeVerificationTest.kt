@@ -76,6 +76,23 @@ class CiWorkflowAndReadmeVerificationTest {
     }
 
     @Test
+    fun `Both workflows compile the two OAuth client IDs in from repository secrets`() {
+        val repoRoot = resolveRepoRoot()
+        val buildScript = File(repoRoot, "androidApp/build.gradle.kts").readText()
+
+        for (name in listOf("OSM_SANDBOX_OAUTH_CLIENT_ID", "OSM_PRODUCTION_OAUTH_CLIENT_ID")) {
+            assertTrue(buildScript.contains("\"$name\""), "The Android build must read $name")
+            for (workflow in listOf("pr-build-and-test.yml", "release-apk.yml")) {
+                val content = File(repoRoot, ".github/workflows/$workflow").readText()
+                assertTrue(
+                    content.contains("$name: \${{ secrets.$name }}"),
+                    "$workflow must pass the $name repository secret to the build"
+                )
+            }
+        }
+    }
+
+    @Test
     fun `Database Gradle module extracts host sqlite-bundled-jvm natives for unit tests`() {
         val repoRoot = resolveRepoRoot()
         val databaseBuildFile = File(repoRoot, "core/database/build.gradle.kts")

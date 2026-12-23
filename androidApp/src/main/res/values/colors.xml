@@ -1,0 +1,6 @@
+<resources>
+    <!-- Launcher icon backgrounds: OSM green for the app, red for recording, blue for driving. -->
+    <color name="launcher_background">#0B5E28</color>
+    <color name="record_note_background">#B3261E</color>
+    <color name="driving_mode_background">#004E8C</color>
+</resources>

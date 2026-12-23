@@ -31,11 +31,30 @@ enum class NoteStatus {
 }
 
 /**
+ * Whether a note's audio has been turned into text. Independent of [NoteStatus], which tracks
+ * review and upload.
+ */
+@Serializable
+enum class TranscriptionStatus {
+    /** Nothing is waiting: the text was transcribed or supplied directly. */
+    COMPLETED,
+
+    /** The audio is waiting for, or undergoing, transcription. */
+    PENDING,
+
+    /** The recognizer heard no speech; the note is audio only. */
+    NO_SPEECH,
+
+    /** Transcription failed and can be tried again. */
+    FAILED
+}
+
+/**
  * Identifies the platform trigger that initiated a voice note capture session.
  */
 @Serializable
 enum class CaptureSource {
-    /** Google Assistant / Gemini App Action that supplied pre-transcribed note text in the intent. */
+    /** Another app or an assistant supplied the note text in the intent, e.g. "share text". */
     ASSISTANT_WITH_TEXT,
 
     /** Voice assistant intent that launched the app without text, triggering in-app audio + STT capture. */
@@ -51,5 +70,11 @@ enum class CaptureSource {
     APP_SHORTCUT,
 
     /** Prominent microphone action button inside the main application UI. */
-    IN_APP_BUTTON
+    IN_APP_BUTTON,
+
+    /** The second app-drawer icon, "Record Note", also opened by name through an assistant. */
+    LAUNCHER_ICON,
+
+    /** The large start target of driving mode. */
+    DRIVING_MODE
 }

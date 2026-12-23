@@ -11,18 +11,21 @@ import org.osm.voicenotes.core.model.CaptureSource
 import org.osm.voicenotes.core.model.GeoLocation
 import org.osm.voicenotes.core.model.GpsConfidence
 import org.osm.voicenotes.core.model.NoteStatus
-import org.osm.voicenotes.core.model.VoiceNote
+import org.osm.voicenotes.core.model.TranscriptionStatus
 import org.osm.voicenotes.core.platform.CaptureCue
 import org.osm.voicenotes.core.platform.VoiceCaptureEvent
 import org.osm.voicenotes.core.testing.FakeCaptureNotificationManager
+import org.osm.voicenotes.core.testing.FakeCapturePermissionController
 import org.osm.voicenotes.core.testing.FakeHapticFeedbackController
 import org.osm.voicenotes.core.testing.FakeLocationProvider
 import org.osm.voicenotes.core.testing.FakeSettingsStorage
+import org.osm.voicenotes.core.testing.FakeTranscriptionScheduler
 import org.osm.voicenotes.core.testing.FakeVoiceCaptureEngine
 import org.osm.voicenotes.core.testing.InMemoryVoiceNoteRepository
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -55,7 +58,8 @@ class VoiceCapturePipelineTest {
             voiceCaptureEngine = voiceEngine,
             notificationManager = notificationManager,
             hapticController = hapticController,
-            settingsStorage = settingsStorage
+            settingsStorage = settingsStorage,
+            transcriptionScheduler = FakeTranscriptionScheduler()
         )
     }
 
@@ -198,8 +202,10 @@ class VoiceCapturePipelineTest {
                 item = awaitItem()
             }
             val staged = item.stagedNote
-            assertEquals(VoiceNote.FALLBACK_AUDIO_ONLY_TEXT, staged.rawTranscription)
-            assertEquals(VoiceNote.FALLBACK_AUDIO_ONLY_TEXT, staged.editedText)
+            assertEquals("", staged.rawTranscription)
+            assertEquals("", staged.editedText)
+            assertEquals(TranscriptionStatus.PENDING, staged.transcriptionStatus)
+            assertFalse(staged.hasUploadableText)
             assertEquals("/data/audio/windy-note-1.m4a", staged.audioFilePath)
             assertTrue(staged.hasPlayableAudio)
             awaitComplete()
@@ -227,6 +233,7 @@ class VoiceCapturePipelineTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val viewModel = VoiceCaptureViewModel(
             captureUseCase = useCase,
+            permissionController = FakeCapturePermissionController(),
             scope = TestScope(dispatcher)
         )
 

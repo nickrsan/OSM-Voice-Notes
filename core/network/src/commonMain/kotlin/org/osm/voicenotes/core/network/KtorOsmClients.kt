@@ -2,6 +2,8 @@ package org.osm.voicenotes.core.network
 
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
+import io.ktor.client.plugins.api.Send
+import io.ktor.client.plugins.api.createClientPlugin
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.request.forms.submitForm
 import io.ktor.client.request.get
@@ -16,8 +18,10 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.Parameters
 import io.ktor.http.URLBuilder
 import io.ktor.http.contentType
+import io.ktor.http.encodedPath
 import io.ktor.http.isSuccess
 import io.ktor.serialization.kotlinx.json.json
+import kotlinx.coroutines.CancellationException
 import kotlinx.datetime.Clock
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -27,19 +31,56 @@ import org.osm.voicenotes.core.model.NearbyOsmElement
 import org.osm.voicenotes.core.model.NearbyOsmNote
 import org.osm.voicenotes.core.model.OsmElementType
 import org.osm.voicenotes.core.model.OsmEnvironment
+import org.osm.voicenotes.core.model.OsmOAuthClientIds
 import org.osm.voicenotes.core.model.OsmRelationMember
 import org.osm.voicenotes.core.model.OsmUserProfile
 import org.osm.voicenotes.core.model.TagChangesetUploadResult
 import org.osm.voicenotes.core.model.TagUploadTarget
+import org.osm.voicenotes.core.platform.AppLog
 import org.osm.voicenotes.core.platform.SecureAuthStorage
 import kotlin.math.PI
 import kotlin.math.cos
 
 /**
- * Creates a configured Ktor [HttpClient] with kotlinx.serialization JSON support.
+ * Writes one diagnostic log line per HTTP exchange: method, host, path and status only.
+ * Query strings (bounding boxes, coordinates, note text), headers and bodies are never logged.
+ */
+private val OsmRequestLogging = createClientPlugin("OsmRequestLogging") {
+    on(Send) { request ->
+        val target = "${request.method.value} ${request.url.host}${request.url.encodedPath}"
+        try {
+            val call = proceed(request)
+            val status = call.response.status
+            if (status.isSuccess()) {
+                AppLog.info("Http", "$target -> ${status.value}")
+            } else {
+                AppLog.warn("Http", "$target -> ${status.value}")
+            }
+            call
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (error: Throwable) {
+            AppLog.warn("Http", "$target failed", error)
+            throw error
+        }
+    }
+}
+
+/**
+ * Logs a failed API call. A cancelled call is not a failure: screens cancel their requests
+ * when the user moves on, and those would bury real errors in the log.
+ */
+private fun warnUnlessCancelled(tag: String, message: String, error: Throwable) {
+    if (error !is CancellationException) AppLog.warn(tag, message, error)
+}
+
+/**
+ * Creates a configured Ktor [HttpClient] with kotlinx.serialization JSON support
+ * and privacy-preserving request logging.
  */
 fun createOsmHttpClient(baseClient: HttpClient = HttpClient()): HttpClient {
     return baseClient.config {
+        install(OsmRequestLogging)
         install(ContentNegotiation) {
             json(
                 Json {
@@ -203,7 +244,7 @@ class KtorOsmNotesApiClient(
             )
         }.filter { it.isOpen && it.distanceMeters <= radiusMeters * 1.3 }
             .sortedBy { it.distanceMeters }
-    }
+    }.onFailure { warnUnlessCancelled("OsmApi", "Nearby notes request failed", it) }
 
     override suspend fun createNote(
         latitude: Double,
@@ -231,7 +272,7 @@ class KtorOsmNotesApiClient(
 
         val createdFeature = jsonParser.decodeFromString<OsmNoteFeatureDto>(response.bodyAsText())
         createdFeature.properties.id
-    }
+    }.onFailure { warnUnlessCancelled("OsmApi", "Create note failed", it) }
 
     override suspend fun commentOnNote(
         osmNoteId: Long,
@@ -256,7 +297,7 @@ class KtorOsmNotesApiClient(
 
         val updatedFeature = jsonParser.decodeFromString<OsmNoteFeatureDto>(response.bodyAsText())
         updatedFeature.properties.id
-    }
+    }.onFailure { warnUnlessCancelled("OsmApi", "Comment on note #$osmNoteId failed", it) }
 
     internal data class BoundingBox(
         val minLon: Double,
@@ -317,6 +358,7 @@ class OsmAuthManager(
             codeVerifier = codeVerifier,
             environment = environment
         )
+        AppLog.info("OAuth", "Sign-in started for ${environment.name}")
 
         return URLBuilder(environment.oauthAuthorizeUrl).apply {
             parameters.append("response_type", "code")
@@ -332,11 +374,16 @@ class OsmAuthManager(
     override suspend fun handleAuthorizationCallback(
         code: String,
         state: String,
-        clientId: String,
+        clientIds: OsmOAuthClientIds,
         redirectUri: String
     ): Result<OsmUserProfile> = runCatching {
+        AppLog.info("OAuth", "Redirect received from the browser")
         val (codeVerifier, environment) = authStorage.consumePendingPkceVerifier(state)
             ?: throw IllegalStateException("OAuth state mismatch or expired PKCE session")
+
+        // The ID has to belong to the server that issued the code, which the pending session records.
+        val clientId = clientIds.forEnvironment(environment)
+        check(clientId.isNotBlank()) { "This build has no OAuth client ID for ${environment.name}" }
 
         val tokenResponse = httpClient.submitForm(
             url = environment.oauthTokenUrl,
@@ -390,8 +437,9 @@ class OsmAuthManager(
         }
 
         authStorage.saveProfile(profile)
+        AppLog.info("OAuth", "Sign-in completed for ${environment.name}")
         profile
-    }
+    }.onFailure { warnUnlessCancelled("OAuth", "Sign-in failed", it) }
 }
 
 /**
@@ -508,7 +556,7 @@ class KtorOsmElementApiClient(
                 members = relationMembers
             )
         }.sortedBy { it.distanceMeters }
-    }
+    }.onFailure { warnUnlessCancelled("OsmApi", "Nearby map objects request failed", it) }
 
     override suspend fun uploadTagChangeset(
         target: TagUploadTarget,
@@ -615,8 +663,9 @@ class KtorOsmElementApiClient(
             header(HttpHeaders.Authorization, "Bearer $accessToken")
         }
 
+        AppLog.info("OsmApi", "Tag changeset #$changesetId uploaded")
         uploadResult
-    }
+    }.onFailure { warnUnlessCancelled("OsmApi", "Tag upload failed", it) }
 
     internal companion object {
         fun escapeXmlAttribute(raw: String): String =
