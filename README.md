@@ -8,6 +8,8 @@ All code here is MIT Licensed and is unrestricted. I will add a formal license f
 ## DOWNLOADS
 I have not yet verified much of this codebase - it is 100% AI-generated and I have no Kotlin experience. Consider it alpha quality and only suitable for testers and developers, not for public announcements. You may retrieve an android download from the artifacts on the most recent GitHub Actions run. Releases will come later once I have a stable signing key. Regardless, you must know how to sideload apps onto your device to install the Android app. This is now getting harder to do (thanks Google), so if it has been a while since you've sideloaded, look up a current guide.
 
+The app shows an ability to toggle to the OpenStreetMap production server, but the app is not built with the keys required to support that - this is on purpose. The functionality will be there eventually, but for now, this *should only* be used with the development server (and it works there). Software updates may delete all data at this time - use at your own risk.
+
 ## CONTRIBUTING
 My preference would be initial contributions take the form of a new issue or discussion to get alignment on features and goals before proceeding to development. After that, pull requests are welcome!
 
