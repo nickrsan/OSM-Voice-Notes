@@ -93,4 +93,5 @@ Transcription needs **Android 13 or later** and a speech recognition service on 
 - `RecordNoteLauncherAlias` is an `<activity-alias>` for `VoiceCaptureActivity`, labelled "Record Note". The label is the spoken name, so changing it changes the voice command.
 - `VoiceCaptureActivity` has its own `taskAffinity`, so neither icon reopens what the other left on screen, and is `singleTop`, so a repeated launch arrives in `onNewIntent` and starts a new recording. Start `MainActivity` from it with `FLAG_ACTIVITY_NEW_TASK`.
 - `AppShortcutPublisher` publishes **Record note** and **Driving mode** at process start, once for each launcher icon. They are not declared in XML, which would hard-code the package name; the debug build is installed under a different one.
+- Driving mode is coming soon. Until then its shortcut, routed by `ScreenRequestRouter`, opens a placeholder screen.
 - AppFunctions, which would let Gemini pass note text, is described in [`gemini-appfunctions-followup.md`](./gemini-appfunctions-followup.md).

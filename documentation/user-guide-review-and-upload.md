@@ -4,7 +4,7 @@
 
 #### 0. Finding your way around
 The app follows your phone's light or dark setting. Three tabs sit at the bottom:
-- **Record**: the home screen. Tap the large button to record a note, or open **Driving mode**.
+- **Record**: the home screen. Tap the large button to record a note. **Driving mode** is coming soon.
 - **Notes**: your staged, queued and uploaded notes.
 - **Settings**: your OpenStreetMap account, Sandbox or Production, recording options, map and tag suggestions, and **Diagnostics**.
 

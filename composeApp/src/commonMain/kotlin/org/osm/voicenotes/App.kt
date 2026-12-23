@@ -27,6 +27,7 @@ import org.osm.voicenotes.core.ui.OsmIcons
 import org.osm.voicenotes.core.ui.OsmVoiceNotesTheme
 import org.osm.voicenotes.di.AppContainer
 import org.osm.voicenotes.feature.auth.OsmAccountScreen
+import org.osm.voicenotes.feature.capture.DrivingModeComingSoonScreen
 import org.osm.voicenotes.feature.capture.RecordScreen
 import org.osm.voicenotes.feature.review.NoteReviewDetailScreen
 import org.osm.voicenotes.feature.review.NoteReviewDetailUiState
@@ -66,7 +67,8 @@ fun App(
 
     // Leaving the screen that records stops and saves; the card about a finished note is cleared.
     LaunchedEffect(destination) {
-        if (destination != AppDestination.Record && destination != AppDestination.DrivingMode) {
+        // Driving mode counts as leaving while it has no recording controls (plan step 7).
+        if (destination != AppDestination.Record) {
             val capture = captureViewModel.uiState.value
             if (capture.isCapturing) {
                 captureViewModel.finishSpeakingNow()
@@ -207,7 +209,9 @@ fun App(
                         )
                     }
 
-                    is AppDestination.DrivingMode -> Unit
+                    is AppDestination.DrivingMode -> {
+                        DrivingModeComingSoonScreen(onBackClick = { navigator.back() })
+                    }
                 }
             }
         }

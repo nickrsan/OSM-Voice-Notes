@@ -2,7 +2,10 @@ package org.osm.voicenotes.android.ui
 
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTouchHeightIsEqualTo
+import androidx.compose.ui.test.assertTouchWidthIsEqualTo
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -20,6 +23,7 @@ import org.osm.voicenotes.core.model.OsmEnvironment
 import org.osm.voicenotes.core.model.VoiceNote
 import org.osm.voicenotes.core.platform.CapturePermissionStatus
 import org.osm.voicenotes.core.ui.OsmVoiceNotesTheme
+import org.osm.voicenotes.feature.capture.DrivingModeComingSoonScreen
 import org.osm.voicenotes.feature.capture.RecordScreen
 import org.osm.voicenotes.feature.capture.VoiceCaptureOverlayScreen
 import org.osm.voicenotes.feature.capture.VoiceCaptureUiState
@@ -132,6 +136,25 @@ class CaptureScreenSemanticsTest {
         click("Capture a new OpenStreetMap Voice Note")
         click("Open driving mode")
         assertEquals(listOf("record", "driving"), clicks)
+    }
+
+    @Test
+    fun drivingModeSaysItIsComingSoonAndCanBeLeft() {
+        compose.setContent {
+            OsmVoiceNotesTheme {
+                DrivingModeComingSoonScreen(onBackClick = { clicks.add("back") })
+            }
+        }
+
+        compose.onNodeWithText("Coming soon").assertIsDisplayed()
+        // The top bar arrow is drawn at 40 dp inside the standard 48 dp touch target.
+        compose.onNodeWithContentDescription("Back")
+            .assertTouchHeightIsEqualTo(48.dp)
+            .assertTouchWidthIsEqualTo(48.dp)
+        compose.onNodeWithContentDescription("Leave driving mode").assertHeightIsAtLeast(64.dp)
+        click("Back")
+        click("Leave driving mode")
+        assertEquals(listOf("back", "back"), clicks)
     }
 
     @Test

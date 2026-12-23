@@ -13,7 +13,7 @@ import androidx.browser.customtabs.CustomTabsIntent
 import org.osm.voicenotes.App
 import org.osm.voicenotes.AppNavigator
 import org.osm.voicenotes.android.diagnostics.DiagnosticLogSharing
-import org.osm.voicenotes.core.platform.AndroidCaptureNotificationManager
+import org.osm.voicenotes.android.intent.ScreenRequestRouter
 import org.osm.voicenotes.core.platform.AppLog
 import org.osm.voicenotes.di.AppContainer
 import java.io.File
@@ -56,7 +56,7 @@ class MainActivity : ComponentActivity() {
 
         // A recreated activity keeps the screen it was on; a new one starts where the intent asks.
         navigator = AppNavigator.restore(savedInstanceState?.getStringArrayList(STATE_NAVIGATION))
-            ?: AppNavigator().also { openRequestedScreen(intent, it) }
+            ?: AppNavigator().also { ScreenRequestRouter.openRequestedScreen(intent, it) }
         val deviceSummary = buildDeviceSummary()
         setContent {
             App(
@@ -80,7 +80,7 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         AppLog.info("Intent", "Main screen received action ${intent.action}")
         handleIncomingDeepLink(intent)
-        openRequestedScreen(intent, navigator)
+        ScreenRequestRouter.openRequestedScreen(intent, navigator)
     }
 
     override fun onStop() {
@@ -124,13 +124,6 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** A tap on a note's notification (or "Review note" in the quick sheet) opens that note. */
-    private fun openRequestedScreen(incoming: Intent?, target: AppNavigator) {
-        if (incoming?.action == AndroidCaptureNotificationManager.ACTION_REVIEW_NOTE) {
-            val noteId = incoming.getStringExtra(AndroidCaptureNotificationManager.EXTRA_NOTE_ID)
-            if (!noteId.isNullOrBlank()) target.openNote(noteId)
-        }
-    }
 
     /** Shown on the Diagnostics screen, above the log. */
     private fun buildDeviceSummary(): String {

@@ -63,3 +63,11 @@ the feature list with the code.
 
 ### 4. Accessibility & Eyes-Free Safety Standards
 - **Semantics & Touch Target Gate**: Every interactive Compose element in `:feature:capture` and `:feature:review` must specify `contentDescription` / semantics properties and maintain minimum touch target sizes (`48.dp` standard, `64.dp` in Field Capture Overlay) and accessible button alternatives (`Move Pin North / South / East / West`) for map pin dragging.
+
+## Unfinished work
+
+**A plan is not complete:** `.junie/plans/fix-recording-logs-and-redesign-ui.md`.
+Step 7 (driving mode) has not been built, and the app shows a "Coming soon" screen in its place.
+At the start of a new task, tell the user about this. Do not build it unless they ask.
+To resume, read "Resuming this plan" at the end of the plan file.
+Delete this section when the plan is complete.

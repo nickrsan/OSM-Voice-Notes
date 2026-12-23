@@ -1,0 +1,956 @@
+<style>
+:root{color-scheme:light dark}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.45 system-ui,Roboto,sans-serif;color:CanvasText;background:Canvas}
+.wrap{max-width:1320px;margin:0 auto;padding:20px}
+h1{font-size:22px;margin:0 0 4px}h2{font-size:17px;margin:28px 0 4px}h3{font-size:14px;margin:0 0 6px}
+p{margin:4px 0}.muted{opacity:.72}
+.bar{display:flex;gap:8px;align-items:center;margin:12px 0;flex-wrap:wrap}
+.bar button{font:inherit;padding:6px 14px;border-radius:999px;border:1px solid GrayText;background:transparent;color:inherit;cursor:pointer}
+.bar button[aria-pressed=true]{background:CanvasText;color:Canvas}
+.grid{display:flex;flex-wrap:wrap;gap:22px;margin-top:12px}
+figure{margin:0;width:300px}
+figcaption{margin-bottom:8px;min-height:74px}figcaption b{display:block}
+.panel{border:1px solid color-mix(in srgb,CanvasText 22%,transparent);border-radius:12px;padding:14px;margin-top:12px}
+.cols{display:flex;flex-wrap:wrap;gap:24px}.cols>div{flex:1 1 240px}
+ul{margin:4px 0;padding-left:18px}li{margin:3px 0}
+
+/* Material 3 tokens used by the phone frames */
+.m3{--pri:#2F6A3F;--onpri:#fff;--pric:#B1F1BB;--onpric:#00210B;--secc:#D3E8D2;--onsecc:#0E1F12;--terc:#BDEAF6;--onterc:#001F26;
+--err:#BA1A1A;--onerr:#fff;--errc:#FFDAD6;--onerrc:#410002;--warnc:#FFDDB3;--onwarnc:#2A1800;
+--sur:#F6FBF3;--sc1:#F0F5ED;--sc2:#EBEFE7;--sc3:#E5EAE2;--on:#181D18;--onv:#414941;--out:#717970;--outv:#C1C9BE;--map:#E4ECE0;--road:#fff}
+[data-theme=dark] .m3{--pri:#96D5A1;--onpri:#003918;--pric:#145127;--onpric:#B1F1BB;--secc:#394B3B;--onsecc:#D3E8D2;--terc:#1F4D57;--onterc:#BDEAF6;
+--err:#FFB4AB;--onerr:#690005;--errc:#93000A;--onerrc:#FFDAD6;--warnc:#5F4100;--onwarnc:#FFDDB3;
+--sur:#101510;--sc1:#181D18;--sc2:#1C211C;--sc3:#262B26;--on:#DFE4DC;--onv:#C1C9BE;--out:#8B9389;--outv:#414941;--map:#232A24;--road:#39423A}
+.phone{width:300px;height:630px;border-radius:32px;border:6px solid #202020;overflow:hidden;display:flex;flex-direction:column;background:var(--sur);color:var(--on);font:14px/1.35 Roboto,system-ui,sans-serif;position:relative}
+.phone svg{width:24px;height:24px;fill:currentColor;flex:none}
+.sb{height:26px;display:flex;justify-content:space-between;align-items:center;padding:0 18px;font-size:11px;flex:none}
+.gb{height:18px;display:flex;justify-content:center;align-items:center;flex:none}.gb i{width:96px;height:4px;border-radius:2px;background:var(--on);opacity:.55}
+.tb{height:56px;display:flex;align-items:center;gap:10px;padding:0 12px 0 16px;flex:none}.tb .t{font-size:20px;flex:1}
+.body{flex:1;overflow:hidden;padding:4px 16px 12px;display:flex;flex-direction:column;gap:10px}
+.nav{height:70px;background:var(--sc2);display:flex;flex:none}
+.nav div{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:12px;color:var(--onv)}
+.nav span{width:58px;height:30px;border-radius:15px;display:flex;align-items:center;justify-content:center}
+.nav .on{color:var(--on);font-weight:600}.nav .on span{background:var(--secc);color:var(--onsecc)}
+.chip{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 12px;border-radius:8px;font-size:12px;font-weight:500;border:1px solid var(--outv);white-space:nowrap}
+.chip.g{background:var(--pric);color:var(--onpric);border-color:transparent}.chip.w{background:var(--warnc);color:var(--onwarnc);border-color:transparent}
+.chip.e{background:var(--errc);color:var(--onerrc);border-color:transparent}.chip.t{background:var(--terc);color:var(--onterc);border-color:transparent}
+.chip svg{width:16px;height:16px}
+.btn{height:48px;border-radius:24px;display:flex;align-items:center;justify-content:center;gap:8px;padding:0 22px;font-weight:500;font-size:14px}
+.btn.f{background:var(--pri);color:var(--onpri)}.btn.tn{background:var(--secc);color:var(--onsecc)}.btn.o{border:1px solid var(--out);color:var(--pri)}.btn.x{color:var(--pri)}.btn.d{color:var(--err)}
+.btn svg{width:20px;height:20px}
+.card{background:var(--sc1);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:6px}
+.card.out{background:transparent;border:1px solid var(--outv)}
+.sm{font-size:12px;color:var(--onv)}.ti{font-size:16px;font-weight:500}.lab{font-size:11px;font-weight:600;letter-spacing:.4px;color:var(--pri);margin-top:4px}
+.row{display:flex;align-items:center;gap:10px}.sp{flex:1}.ctr{align-items:center;justify-content:center;text-align:center}
+.mic{width:148px;height:148px;border-radius:50%;background:var(--pri);color:var(--onpri);display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 14px var(--pric)}
+.mic svg{width:64px;height:64px}.mic.rec{background:var(--err);color:var(--onerr);box-shadow:0 0 0 14px var(--errc)}
+.lv{display:flex;gap:5px;align-items:center;height:44px}.lv i{width:7px;border-radius:4px;background:currentColor}
+.big{font-size:44px;font-weight:300;font-variant-numeric:tabular-nums}
+.tabs{display:flex;border-bottom:1px solid var(--outv);flex:none;margin:0 -16px}
+.tabs div{flex:1;text-align:center;padding:12px 2px 10px;font-size:13px;font-weight:500;color:var(--onv);border-bottom:3px solid transparent}
+.tabs .on{color:var(--pri);border-color:var(--pri)}
+.li{display:flex;align-items:center;gap:12px;min-height:54px}.li svg{color:var(--onv)}.li div{flex:1}
+.sw{width:46px;height:28px;border-radius:14px;background:var(--pri);position:relative;flex:none}.sw:after{content:"";position:absolute;right:4px;top:4px;width:20px;height:20px;border-radius:50%;background:var(--onpri)}
+.sw.off{background:var(--sc3);border:2px solid var(--out)}.sw.off:after{right:auto;left:5px;top:5px;width:14px;height:14px;background:var(--out)}
+.seg{display:flex;border:1px solid var(--out);border-radius:20px;overflow:hidden;height:36px;font-size:13px}.seg div{flex:1;display:flex;align-items:center;justify-content:center}.seg .on{background:var(--secc);color:var(--onsecc);font-weight:500}
+.map{height:172px;border-radius:12px;background:var(--map);position:relative;overflow:hidden;flex:none}
+.map u{position:absolute;background:var(--road);height:9px;width:420px;left:-40px}
+.map .acc{position:absolute;left:50%;top:46%;width:96px;height:96px;margin:-48px;border-radius:50%;background:color-mix(in srgb,var(--pri) 20%,transparent);border:2px solid var(--pri)}
+.map .pin{position:absolute;left:50%;top:46%;margin:-30px -15px;color:var(--err)}.map .pin svg{width:30px;height:30px}
+.map .at{position:absolute;right:0;bottom:0;font-size:9px;padding:2px 6px;background:color-mix(in srgb,var(--sur) 82%,transparent);border-radius:6px 0 0 0;text-decoration:underline}
+.pad{display:grid;grid-template-columns:repeat(3,48px);gap:2px;justify-content:center}.pad div{height:40px;border-radius:10px;background:var(--sc3);display:flex;align-items:center;justify-content:center}.pad b{font-size:10px;font-weight:500}
+.field{border:1px solid var(--out);border-radius:6px;padding:8px 12px;position:relative}.field em{position:absolute;top:-8px;left:10px;background:var(--sur);padding:0 4px;font-size:11px;font-style:normal;color:var(--pri)}
+.act{display:flex;gap:8px;padding:8px 16px;background:var(--sc2);flex:none}.act .btn{flex:1;padding:0 10px}
+.log{font:10.5px/1.5 ui-monospace,Menlo,monospace;background:var(--sc1);border-radius:10px;padding:8px;flex:1;overflow:hidden;white-space:pre-wrap}
+.log b{color:var(--err)}.log s{text-decoration:none;color:var(--onv)}
+.scrim{position:absolute;inset:0;background:#000;opacity:.45}.sheet{position:absolute;left:0;right:0;bottom:0;background:var(--sc1);border-radius:28px 28px 0 0;padding:10px 20px 26px;display:flex;flex-direction:column;gap:12px;align-items:center}
+.sheet>i{width:32px;height:4px;border-radius:2px;background:var(--out)}
+.drv{flex:1;margin:0 12px 10px;border-radius:28px;display:flex;flex-direction:column;gap:14px;background:var(--pric);color:var(--onpric)}
+.drv.rec{background:var(--err);color:var(--onerr);margin:0}.drv .mic{box-shadow:none;width:170px;height:170px}.drv.rec .mic{background:var(--onerr);color:var(--err)}
+.sw8{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}.sw8 div{height:44px;border-radius:8px;font-size:10px;display:flex;align-items:flex-end;padding:4px 6px}
+.ico{width:56px;height:56px;border-radius:16px;display:flex;align-items:center;justify-content:center;margin:0 auto 4px}.ico svg{width:30px;height:30px;fill:currentColor}
+</style>
+
+<svg width="0" height="0" style="position:absolute">
+<defs>
+<symbol id="i-mic" viewBox="0 0 24 24">
+<path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-3.1A7 7 0 0 0 19 11z"/>
+</symbol>
+<symbol id="i-stop" viewBox="0 0 24 24">
+<path d="M6 6h12v12H6z"/>
+</symbol>
+<symbol id="i-list" viewBox="0 0 24 24">
+<path d="M4 6h16v2H4zm0 5h16v2H4zm0 5h10v2H4z"/>
+</symbol>
+<symbol id="i-set" viewBox="0 0 24 24">
+<path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/>
+</symbol>
+<symbol id="i-back" viewBox="0 0 24 24">
+<path d="M20 11H7.8l5.6-5.6L12 4l-8 8 8 8 1.4-1.4L7.8 13H20z"/>
+</symbol>
+<symbol id="i-play" viewBox="0 0 24 24">
+<path d="M8 5v14l11-7z"/>
+</symbol>
+<symbol id="i-car" viewBox="0 0 24 24">
+<path d="M18.9 6c-.2-.6-.7-1-1.4-1h-11c-.7 0-1.2.4-1.4 1L3 12v8c0 .6.4 1 1 1h1c.6 0 1-.4 1-1v-1h12v1c0 .6.4 1 1 1h1c.6 0 1-.4 1-1v-8l-2.1-6zM6.5 16a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm11 0a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zM5 11l1.5-4.5h11L19 11H5z"/>
+</symbol>
+<symbol id="i-x" viewBox="0 0 24 24">
+<path d="M19 6.4 17.6 5 12 10.6 6.4 5 5 6.4l5.6 5.6L5 17.6 6.4 19l5.6-5.6 5.6 5.6 1.4-1.4-5.6-5.6z"/>
+</symbol>
+<symbol id="i-share" viewBox="0 0 24 24">
+<path d="M18 16.1c-.8 0-1.4.3-2 .8l-7.1-4.2a3 3 0 0 0 0-1.4L16 7.2A3 3 0 1 0 15 5c0 .2 0 .5.1.7L8 9.8a3 3 0 1 0 0 4.4l7.1 4.2-.1.6a2.9 2.9 0 1 0 3-2.9z"/>
+</symbol>
+<symbol id="i-pin" viewBox="0 0 24 24">
+<path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z"/>
+</symbol>
+<symbol id="i-user" viewBox="0 0 24 24">
+<path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm0 2c-2.7 0-8 1.3-8 4v2h16v-2c0-2.7-5.3-4-8-4z"/>
+</symbol>
+<symbol id="i-next" viewBox="0 0 24 24">
+<path d="M10 6 8.6 7.4l4.6 4.6-4.6 4.6L10 18l6-6z"/>
+</symbol>
+<symbol id="i-up" viewBox="0 0 24 24">
+<path d="m4 12 1.4 1.4L11 7.8V20h2V7.8l5.6 5.6L20 12l-8-8z"/>
+</symbol>
+<symbol id="i-bin" viewBox="0 0 24 24">
+<path d="M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/>
+</symbol>
+<symbol id="i-send" viewBox="0 0 24 24">
+<path d="M9 16h6v-6h4l-7-7-7 7h4zm-4 2h14v2H5z"/>
+</symbol>
+<symbol id="i-doc" viewBox="0 0 24 24">
+<path d="M14 2H6a2 2 0 0 0-2 2v16c0 1.1.9 2 2 2h12a2 2 0 0 0 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z"/>
+</symbol>
+</defs>
+</svg>
+
+<div class="wrap" id="root" data-theme="light">
+<h1>OSM Voice Notes – UI mockup for approval</h1>
+<p class="muted">Static mockup of the proposed Material 3 redesign. Nothing here is implemented yet. Turn on <b>Comment</b> and click any screen or element to leave feedback on it.</p>
+<div class="bar" data-air-no-pick>
+<span>Preview theme:</span>
+<button type="button" id="t-light" aria-pressed="true">Light</button>
+<button type="button" id="t-dark" aria-pressed="false">Dark</button>
+<span class="muted">The app will follow the phone's system setting automatically.</span>
+</div>
+
+<section class="panel" data-air-id="design-language" data-air-label="Design language">
+<h3>Design language</h3>
+<div class="cols">
+<div data-air-id="dl-colour" data-air-label="Colour roles">
+<p>
+<b>Colour</b> – one Material 3 scheme generated from OSM green, with a light and a dark variant. Every screen uses the same roles, so no screen hard-codes its own colours.</p>
+<div class="sw8 m3">
+<div style="background:var(--pri);color:var(--onpri)">Primary</div>
+<div style="background:var(--pric);color:var(--onpric)">Container</div>
+<div style="background:var(--secc);color:var(--onsecc)">Secondary</div>
+<div style="background:var(--terc);color:var(--onterc)">Sandbox</div>
+<div style="background:var(--sur);color:var(--on);border:1px solid var(--outv)">Surface</div>
+<div style="background:var(--sc2);color:var(--on)">Raised</div>
+<div style="background:var(--warnc);color:var(--onwarnc)">Caution</div>
+<div style="background:var(--err);color:var(--onerr)">Record / error</div>
+</div>
+</div>
+<div data-air-id="dl-shape" data-air-label="Shapes and components">
+<p>
+<b>Shapes and components</b>
+</p>
+<ul>
+<li>Bottom navigation bar with three tabs: Record, Notes, Settings.</li>
+<li>Top app bar with a title and a back arrow on inner screens.</li>
+<li>Pill buttons in four ranks: filled, tonal, outlined, text. One filled button per screen.</li>
+<li>Cards with 12 dp corners; chips with 8 dp corners; sheets with 28 dp corners.</li>
+<li>Icons with text labels instead of text-only buttons.</li>
+</ul>
+</div>
+<div data-air-id="dl-layout" data-air-label="Layout rules">
+<p>
+<b>Layout rules</b>
+</p>
+<ul>
+<li>Content stays clear of the status bar, camera cutout and gesture bar.</li>
+<li>16 dp screen margins; touch targets at least 48 dp, 64 dp in capture and driving screens.</li>
+<li>Rows that can't fit the Pixel 8a width wrap or scroll instead of clipping.</li>
+<li>Red is reserved for recording, destructive actions and Production mode.</li>
+</ul>
+</div>
+</div>
+</section>
+
+<h2>Main tabs</h2>
+<div class="grid">
+
+<figure data-air-id="screen-record-idle" data-air-label="Record tab – idle">
+<figcaption>
+<b>Record tab – idle</b>
+<span class="muted">Opens here by default. One large button; the GPS state is visible before you start.</span>
+</figcaption>
+<div class="phone m3">
+<div class="sb">
+<span>9:41</span>
+<span>5G ▮</span>
+</div>
+<div class="tb">
+<span class="t">Record</span>
+<span class="chip t" data-air-id="env-chip" data-air-label="Sandbox / Production chip">Sandbox</span>
+</div>
+<div class="body ctr">
+<span class="chip g">
+<svg>
+<use href="#i-pin"/>
+</svg>GPS ±6 m</span>
+<div class="sp">
+</div>
+<div class="mic" data-air-id="record-mic" data-air-label="Record button">
+<svg>
+<use href="#i-mic"/>
+</svg>
+</div>
+<div class="sp">
+</div>
+<div class="ti">Tap to record a note</div>
+<div class="sm">Stops when you tap again or after 4 s of silence</div>
+<div class="btn tn" style="margin-top:8px" data-air-id="driving-entry" data-air-label="Driving mode entry button">
+<svg>
+<use href="#i-car"/>
+</svg>Driving mode</div>
+</div>
+<div class="nav" data-air-id="bottom-nav" data-air-label="Bottom navigation bar">
+<div class="on">
+<span>
+<svg>
+<use href="#i-mic"/>
+</svg>
+</span>Record</div>
+<div>
+<span>
+<svg>
+<use href="#i-list"/>
+</svg>
+</span>Notes</div>
+<div>
+<span>
+<svg>
+<use href="#i-set"/>
+</svg>
+</span>Settings</div>
+</div>
+<div class="gb">
+<i>
+</i>
+</div>
+</div>
+</figure>
+
+<figure data-air-id="screen-record-active" data-air-label="Record tab – recording">
+<figcaption>
+<b>Record tab – recording</b>
+<span class="muted">Timer and level meter only. Text appears on the note a few seconds after you stop.</span>
+</figcaption>
+<div class="phone m3">
+<div class="sb">
+<span>9:41</span>
+<span>5G ▮</span>
+</div>
+<div class="tb">
+<span class="t">Recording</span>
+<span class="chip t">Sandbox</span>
+</div>
+<div class="body ctr">
+<span class="chip g">
+<svg>
+<use href="#i-pin"/>
+</svg>GPS ±6 m · locked</span>
+<div class="sp">
+</div>
+<div class="big">0:07</div>
+<div class="lv" style="color:var(--err)">
+<i style="height:14px">
+</i>
+<i style="height:30px">
+</i>
+<i style="height:42px">
+</i>
+<i style="height:24px">
+</i>
+<i style="height:36px">
+</i>
+<i style="height:18px">
+</i>
+<i style="height:28px">
+</i>
+</div>
+<div class="mic rec" data-air-id="record-stop" data-air-label="Stop button">
+<svg>
+<use href="#i-stop"/>
+</svg>
+</div>
+<div class="sp">
+</div>
+<div class="ti">Tap to stop and save</div>
+<div class="sm">Stops by itself after 4 s of silence</div>
+<div class="btn x">Cancel and discard</div>
+</div>
+<div class="nav">
+<div class="on">
+<span>
+<svg>
+<use href="#i-mic"/>
+</svg>
+</span>Record</div>
+<div>
+<span>
+<svg>
+<use href="#i-list"/>
+</svg>
+</span>Notes</div>
+<div>
+<span>
+<svg>
+<use href="#i-set"/>
+</svg>
+</span>Settings</div>
+</div>
+<div class="gb">
+<i>
+</i>
+</div>
+</div>
+</figure>
+
+<figure data-air-id="screen-record-permission" data-air-label="Record tab – permission missing">
+<figcaption>
+<b>Record tab – permission missing</b>
+<span class="muted">Replaces today's "error code 9". The system dialog is requested first; this card shows only if it was denied.</span>
+</figcaption>
+<div class="phone m3">
+<div class="sb">
+<span>9:41</span>
+<span>5G ▮</span>
+</div>
+<div class="tb">
+<span class="t">Record</span>
+<span class="chip t">Sandbox</span>
+</div>
+<div class="body">
+<div class="card" style="background:var(--errc);color:var(--onerrc)" data-air-id="permission-card" data-air-label="Permission explanation card">
+<div class="ti">Microphone access is off</div>
+<div style="font-size:13px">Voice notes can't be recorded without the microphone. Location is also needed to place each note on the map.</div>
+<div class="btn f" style="background:var(--onerrc);color:var(--errc);margin-top:4px">Open app permissions</div>
+</div>
+<div class="card out">
+<div class="row">
+<svg>
+<use href="#i-mic"/>
+</svg>
+<div class="sp">Microphone</div>
+<span class="chip e">Denied</span>
+</div>
+<div class="row">
+<svg>
+<use href="#i-pin"/>
+</svg>
+<div class="sp">Location</div>
+<span class="chip g">Allowed</span>
+</div>
+<div class="row">
+<svg>
+<use href="#i-doc"/>
+</svg>
+<div class="sp">Notifications</div>
+<span class="chip">Optional</span>
+</div>
+</div>
+<div class="sp">
+</div>
+<div class="mic" style="opacity:.35;align-self:center;width:110px;height:110px">
+<svg>
+<use href="#i-mic"/>
+</svg>
+</div>
+<div class="sp">
+</div>
+</div>
+<div class="nav">
+<div class="on">
+<span>
+<svg>
+<use href="#i-mic"/>
+</svg>
+</span>Record</div>
+<div>
+<span>
+<svg>
+<use href="#i-list"/>
+</svg>
+</span>Notes</div>
+<div>
+<span>
+<svg>
+<use href="#i-set"/>
+</svg>
+</span>Settings</div>
+</div>
+<div class="gb">
+<i>
+</i>
+</div>
+</div>
+</figure>
+
+<figure data-air-id="screen-notes" data-air-label="Notes tab">
+<figcaption>
+<b>Notes tab</b>
+<span class="muted">Material tabs replace the three chips. Each card shows whether its text is ready.</span>
+</figcaption>
+<div class="phone m3">
+<div class="sb">
+<span>9:41</span>
+<span>5G ▮</span>
+</div>
+<div class="tb">
+<span class="t">Notes</span>
+<span class="chip t">Sandbox</span>
+</div>
+<div class="body" style="padding-top:0">
+<div class="tabs" data-air-id="notes-tabs" data-air-label="Notes status tabs">
+<div class="on">To review 3</div>
+<div>Queued 1</div>
+<div>Uploaded 12</div>
+</div>
+<div class="card" data-air-id="note-card" data-air-label="Note card">
+<div class="row">
+<span class="chip g">±6 m</span>
+<span class="sp">
+</span>
+<span class="sm">Today 9:32 · 0:11</span>
+</div>
+<div class="ti">Blocked bike lane at 4th Street #cycleway</div>
+</div>
+<div class="card" data-air-id="note-card-pending" data-air-label="Note card – transcribing">
+<div class="row">
+<span class="chip w">±22 m</span>
+<span class="sp">
+</span>
+<span class="sm">Today 9:38 · 0:07</span>
+</div>
+<div class="row" style="color:var(--onv)">
+<svg>
+<use href="#i-mic"/>
+</svg>
+<i>Transcribing…</i>
+</div>
+</div>
+<div class="card" data-air-id="note-card-audio" data-air-label="Note card – audio only">
+<div class="row">
+<span class="chip e">No GPS</span>
+<span class="sp">
+</span>
+<span class="sm">Today 9:40 · 0:19</span>
+</div>
+<div class="row" style="color:var(--onv)">
+<svg>
+<use href="#i-play"/>
+</svg>
+<span>Audio only – no speech recognised</span>
+</div>
+</div>
+</div>
+<div class="nav">
+<div>
+<span>
+<svg>
+<use href="#i-mic"/>
+</svg>
+</span>Record</div>
+<div class="on">
+<span>
+<svg>
+<use href="#i-list"/>
+</svg>
+</span>Notes</div>
+<div>
+<span>
+<svg>
+<use href="#i-set"/>
+</svg>
+</span>Settings</div>
+</div>
+<div class="gb">
+<i>
+</i>
+</div>
+</div>
+</figure>
+
+<figure data-air-id="screen-settings" data-air-label="Settings tab">
+<figcaption>
+<b>Settings tab</b>
+<span class="muted">Grouped list instead of stacked cards. Account moves here; new Recording and Diagnostics groups.</span>
+</figcaption>
+<div class="phone m3">
+<div class="sb">
+<span>9:41</span>
+<span>5G ▮</span>
+</div>
+<div class="tb">
+<span class="t">Settings</span>
+</div>
+<div class="body" style="gap:2px;padding-top:0">
+<div class="lab">ACCOUNT</div>
+<div class="li" data-air-id="settings-account" data-air-label="Account row">
+<svg>
+<use href="#i-user"/>
+</svg>
+<div>OpenStreetMap account<div class="sm">Signed in as example_mapper</div>
+</div>
+<svg>
+<use href="#i-next"/>
+</svg>
+</div>
+<div class="seg" data-air-id="settings-env" data-air-label="Environment selector">
+<div class="on">Sandbox</div>
+<div>Production</div>
+</div>
+<div class="lab">RECORDING</div>
+<div class="li" data-air-id="settings-silence" data-air-label="Stop on silence setting">
+<div>Stop on silence<div class="sm">After 4 seconds without speech</div>
+</div>
+<span class="sw">
+</span>
+</div>
+<div class="li">
+<div>Notify after each note</div>
+<span class="sw">
+</span>
+</div>
+<div class="li">
+<div>Keep audio after upload</div>
+<span class="sw off">
+</span>
+</div>
+<div class="lab">MORE</div>
+<div class="li">
+<svg>
+<use href="#i-pin"/>
+</svg>
+<div>Map and tag suggestions</div>
+<svg>
+<use href="#i-next"/>
+</svg>
+</div>
+<div class="li" data-air-id="settings-diagnostics" data-air-label="Diagnostics row">
+<svg>
+<use href="#i-doc"/>
+</svg>
+<div>Diagnostics<div class="sm">View and export the error log</div>
+</div>
+<svg>
+<use href="#i-next"/>
+</svg>
+</div>
+</div>
+<div class="nav">
+<div>
+<span>
+<svg>
+<use href="#i-mic"/>
+</svg>
+</span>Record</div>
+<div>
+<span>
+<svg>
+<use href="#i-list"/>
+</svg>
+</span>Notes</div>
+<div class="on">
+<span>
+<svg>
+<use href="#i-set"/>
+</svg>
+</span>Settings</div>
+</div>
+<div class="gb">
+<i>
+</i>
+</div>
+</div>
+</figure>
+</div>
+
+<h2>Review, diagnostics and quick capture</h2>
+<div class="grid">
+
+<figure data-air-id="screen-review" data-air-label="Note review screen">
+<figcaption>
+<b>Note review</b>
+<span class="muted">The map stays fixed while the rest scrolls. You pan the map under a centred pin. Upload and Discard stay at the bottom.</span>
+</figcaption>
+<div class="phone m3">
+<div class="sb">
+<span>9:41</span>
+<span>5G ▮</span>
+</div>
+<div class="tb">
+<svg>
+<use href="#i-back"/>
+</svg>
+<span class="t">Review note</span>
+<span class="chip g">±6 m</span>
+</div>
+<div class="body" style="padding-top:0">
+<div class="map" data-air-id="review-map" data-air-label="Review map">
+<u style="top:38px;transform:rotate(-8deg)">
+</u>
+<u style="top:112px;transform:rotate(6deg)">
+</u>
+<u style="top:70px;left:60px;transform:rotate(72deg)">
+</u>
+<div class="acc">
+</div>
+<div class="pin">
+<svg>
+<use href="#i-pin"/>
+</svg>
+</div>
+<span class="at">© OpenStreetMap contributors</span>
+</div>
+<div class="row" data-air-id="review-pin-pad" data-air-label="Pin nudge controls">
+<div class="sm sp">Move the map under the pin, or nudge it 5 m.<br>Moved 0 m from GPS fix.</div>
+<div class="pad">
+<span>
+</span>
+<div>
+<svg>
+<use href="#i-up"/>
+</svg>
+</div>
+<span>
+</span>
+<div>
+<svg style="transform:rotate(-90deg)">
+<use href="#i-up"/>
+</svg>
+</div>
+<div>
+<b>Reset</b>
+</div>
+<div>
+<svg style="transform:rotate(90deg)">
+<use href="#i-up"/>
+</svg>
+</div>
+<span>
+</span>
+<div>
+<svg style="transform:rotate(180deg)">
+<use href="#i-up"/>
+</svg>
+</div>
+<span>
+</span>
+</div>
+</div>
+<div class="card" style="padding:8px 12px" data-air-id="review-audio" data-air-label="Audio player">
+<div class="row">
+<svg style="color:var(--pri)">
+<use href="#i-play"/>
+</svg>
+<div class="sp" style="height:4px;border-radius:2px;background:var(--outv)">
+<div style="width:35%;height:4px;border-radius:2px;background:var(--pri)">
+</div>
+</div>
+<span class="sm">0:04 / 0:11</span>
+</div>
+</div>
+<div class="field" data-air-id="review-text" data-air-label="Note text field">
+<em>Note text</em>Blocked bike lane at 4th Street #cycleway</div>
+<div class="card out" style="padding:8px 12px">
+<div class="row">
+<div class="sp">Tag suggestions<div class="sm">2 nearby open notes · 1 preset match</div>
+</div>
+<svg>
+<use href="#i-next"/>
+</svg>
+</div>
+</div>
+</div>
+<div class="act" data-air-id="review-actions" data-air-label="Review action bar">
+<div class="btn d">
+<svg>
+<use href="#i-bin"/>
+</svg>Discard</div>
+<div class="btn f">
+<svg>
+<use href="#i-send"/>
+</svg>Upload</div>
+</div>
+<div class="gb" style="background:var(--sc2)">
+<i>
+</i>
+</div>
+</div>
+</figure>
+
+<figure data-air-id="screen-diagnostics" data-air-label="Diagnostics screen">
+<figcaption>
+<b>Diagnostics</b>
+<span class="muted">New. Share sends a text file through Android's share sheet; Save writes it to a folder you pick, so you can attach it here.</span>
+</figcaption>
+<div class="phone m3">
+<div class="sb">
+<span>9:41</span>
+<span>5G ▮</span>
+</div>
+<div class="tb">
+<svg>
+<use href="#i-back"/>
+</svg>
+<span class="t">Diagnostics</span>
+</div>
+<div class="body" style="padding-top:0">
+<div class="sm">App 0.1.0-debug · Pixel 8a · Android 16 · 214 entries</div>
+<div class="log" data-air-id="diag-log" data-air-label="Log viewer">
+<s>09:38:02 I</s> capture  start source=IN_APP_BUTTON
+<s>09:38:02 I</s> perm     mic=granted loc=granted
+<s>09:38:03 I</s> gps      fix acc=22m (~100 m rounded)
+<s>09:38:09 I</s> capture  stop reason=SILENCE 7.1s
+<s>09:38:09 I</s> stt      begin note=…4821 16kHz
+<b>09:38:11 E</b> stt      error 7 NO_MATCH
+<s>09:38:11 W</s> note     staged audio-only len=0
+<s>09:40:17 I</s> upload   POST notes.json -> 200
+<b>09:41:30 E</b> crash    IllegalStateException
+            at …MapView.onResume</div>
+<div class="li" data-air-id="diag-detail-toggle" data-air-label="Full detail toggle">
+<div>Include note text and exact location<div class="sm">Off: text is logged as a length, location to ~100 m</div>
+</div>
+<span class="sw off">
+</span>
+</div>
+<div class="row" data-air-id="diag-actions" data-air-label="Log export actions">
+<div class="btn f sp">
+<svg>
+<use href="#i-share"/>
+</svg>Share log</div>
+<div class="btn o">Save</div>
+</div>
+<div class="btn d" style="height:36px">Clear log</div>
+</div>
+<div class="gb">
+<i>
+</i>
+</div>
+</div>
+</figure>
+
+<figure data-air-id="screen-quick" data-air-label="Quick capture sheet">
+<figcaption>
+<b>Quick capture sheet</b>
+<span class="muted">Shown by the "Record Note" launcher icon, the Quick Settings tile, the widget and the shortcut. Recording starts immediately.</span>
+</figcaption>
+<div class="phone m3" style="background:#5b6b7a">
+<div class="sb" style="color:#fff">
+<span>9:41</span>
+<span>5G ▮</span>
+</div>
+<div class="scrim">
+</div>
+<div class="sheet">
+<i>
+</i>
+<div class="row" style="align-self:stretch">
+<span class="chip g">
+<svg>
+<use href="#i-pin"/>
+</svg>GPS ±6 m</span>
+<span class="sp">
+</span>
+<span class="chip t">Sandbox</span>
+</div>
+<div class="big">0:03</div>
+<div class="lv" style="color:var(--err)">
+<i style="height:20px">
+</i>
+<i style="height:38px">
+</i>
+<i style="height:26px">
+</i>
+<i style="height:42px">
+</i>
+<i style="height:16px">
+</i>
+<i style="height:30px">
+</i>
+<i style="height:22px">
+</i>
+</div>
+<div class="mic rec" style="width:120px;height:120px;margin:10px 0">
+<svg>
+<use href="#i-stop"/>
+</svg>
+</div>
+<div class="ti">Tap to stop and save</div>
+<div class="btn x" style="height:64px">Cancel and discard</div>
+</div>
+</div>
+</figure>
+
+<div class="panel" style="width:300px;margin-top:0;align-self:flex-start" data-air-id="launcher-icons" data-air-label="Launcher icons">
+<h3>Launcher icons</h3>
+<p>Two icons are installed. The second starts recording straight away and is the one to open by voice.</p>
+<div class="row m3" style="margin:14px 0;text-align:center;font-size:12px">
+<div class="sp">
+<div class="ico" style="background:var(--pric);color:var(--onpric)">
+<svg viewBox="0 0 24 24">
+<use href="#i-pin"/>
+</svg>
+</div>OSM Voice Notes</div>
+<div class="sp">
+<div class="ico" style="background:var(--err);color:var(--onerr)">
+<svg viewBox="0 0 24 24">
+<use href="#i-mic"/>
+</svg>
+</div>Record Note</div>
+</div>
+<p class="muted">Long-pressing either icon also offers "Record note" and "Driving mode" shortcuts that can be dragged to the home screen.</p>
+</div>
+</div>
+
+<h2>Driving mode</h2>
+<div class="grid">
+<figure data-air-id="screen-driving-idle" data-air-label="Driving mode – idle">
+<figcaption>
+<b>Driving mode – ready</b>
+<span class="muted">The whole green area starts a recording. The screen stays on. Exit is the only other control.</span>
+</figcaption>
+<div class="phone m3">
+<div class="sb">
+<span>9:41</span>
+<span>5G ▮</span>
+</div>
+<div class="row" style="padding:6px 12px 10px">
+<div class="btn o" style="height:64px" data-air-id="driving-exit" data-air-label="Exit driving mode button">
+<svg>
+<use href="#i-x"/>
+</svg>Exit driving mode</div>
+<span class="sp">
+</span>
+<span class="sm" style="text-align:right">3 notes<br>saved</span>
+</div>
+<div class="drv ctr" data-air-id="driving-tap-area" data-air-label="Driving mode tap area">
+<div class="mic">
+<svg style="width:80px;height:80px">
+<use href="#i-mic"/>
+</svg>
+</div>
+<div style="font-size:26px;font-weight:500">Tap anywhere<br>to record</div>
+<span class="chip" style="border-color:currentColor">
+<svg>
+<use href="#i-pin"/>
+</svg>GPS ±6 m</span>
+</div>
+<div class="gb">
+<i>
+</i>
+</div>
+</div>
+</figure>
+
+<figure data-air-id="screen-driving-rec" data-air-label="Driving mode – recording">
+<figcaption>
+<b>Driving mode – recording</b>
+<span class="muted">The entire screen turns red and stops the recording when tapped. A tone and vibration confirm start and stop.</span>
+</figcaption>
+<div class="phone m3" style="background:var(--err);color:var(--onerr)">
+<div class="sb">
+<span>9:41</span>
+<span>5G ▮</span>
+</div>
+<div class="drv rec ctr" data-air-id="driving-stop-area" data-air-label="Driving mode stop area">
+<div style="font-size:18px;font-weight:500;letter-spacing:1px">RECORDING</div>
+<div class="big" style="font-size:64px">0:07</div>
+<div class="lv">
+<i style="height:16px">
+</i>
+<i style="height:34px">
+</i>
+<i style="height:44px">
+</i>
+<i style="height:22px">
+</i>
+<i style="height:38px">
+</i>
+<i style="height:28px">
+</i>
+<i style="height:14px">
+</i>
+</div>
+<div class="mic">
+<svg style="width:76px;height:76px">
+<use href="#i-stop"/>
+</svg>
+</div>
+<div style="font-size:26px;font-weight:500">Tap anywhere<br>to stop</div>
+<div style="font-size:13px;opacity:.9">Stops by itself after 4 s of silence</div>
+</div>
+<div class="gb">
+<i style="background:var(--onerr)">
+</i>
+</div>
+</div>
+</figure>
+
+<figure data-air-id="screen-driving-saved" data-air-label="Driving mode – saved confirmation">
+<figcaption>
+<b>Driving mode – saved</b>
+<span class="muted">Shown for about two seconds, then returns to ready. Tapping during it starts the next note.</span>
+</figcaption>
+<div class="phone m3">
+<div class="sb">
+<span>9:41</span>
+<span>5G ▮</span>
+</div>
+<div class="row" style="padding:6px 12px 10px">
+<div class="btn o" style="height:64px">
+<svg>
+<use href="#i-x"/>
+</svg>Exit driving mode</div>
+<span class="sp">
+</span>
+<span class="sm" style="text-align:right">4 notes<br>saved</span>
+</div>
+<div class="drv ctr">
+<div style="font-size:64px;line-height:1">✓</div>
+<div style="font-size:26px;font-weight:500">Note 4 saved</div>
+<div style="font-size:14px">0:07 · GPS ±6 m<br>Text will be added automatically</div>
+<div style="font-size:16px;margin-top:10px">Tap anywhere to record another</div>
+</div>
+<div class="gb">
+<i>
+</i>
+</div>
+</div>
+</figure>
+</div>
+
+<section class="panel" data-air-id="open-points" data-air-label="Points to confirm">
+<h3>Points to confirm</h3>
+<ul>
+<li data-air-id="q-labels" data-air-label="Tab labels">Tab labels are <b>Record</b>, <b>Notes</b> and <b>Settings</b>. You called the middle one "Manage"; say if you prefer that word.</li>
+<li data-air-id="q-env" data-air-label="Environment indicator">The full-width Sandbox / Production banner becomes a chip in the top bar. In Production the chip is red and reads "Production – live".</li>
+<li data-air-id="q-account" data-air-label="Account placement">The OpenStreetMap account screen moves inside Settings.</li>
+<li data-air-id="q-colour" data-air-label="Colour source">Colours come from a fixed OSM-green scheme, not from the phone wallpaper (Material You), so the app looks the same on every device.</li>
+<li data-air-id="q-tones" data-air-label="Driving mode sound cues">Every recording plays a short tone on start and stop, which matters most in driving mode. A switch in Settings turns it off.</li>
+</ul>
+</section>
+</div>
+
+<script>
+(function(){
+  var root=document.getElementById('root'),l=document.getElementById('t-light'),d=document.getElementById('t-dark');
+  function set(t){root.setAttribute('data-theme',t);l.setAttribute('aria-pressed',String(t==='light'));d.setAttribute('aria-pressed',String(t==='dark'));}
+  l.addEventListener('click',function(){set('light')});d.addEventListener('click',function(){set('dark')});
+  if(window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches)set('dark');
+})();
+</script>

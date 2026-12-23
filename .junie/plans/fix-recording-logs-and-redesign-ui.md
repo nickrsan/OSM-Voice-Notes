@@ -2,6 +2,13 @@
 sessionId: session-261222-210134-2wzq
 ---
 
+> **PLAN STATUS: NOT COMPLETE** (as of 2026-12-23)
+>
+> Steps 1–6 are done. **Step 7 (driving mode) has not been built.**
+> The user asked to stop here and continue at a later time.
+> To continue, read "Resuming this plan" under Step 7 at the end of this file.
+> Remove this notice, and the "Unfinished work" section of `AGENTS.md`, when step 7 is done.
+
 # Requirements
 
 ### Overview & Goals
@@ -660,7 +667,7 @@ The review screen shows a working map that pans under a centred pin, with the re
 - Tests: Robolectric Compose check for the four nudge buttons and the action bar; existing review tests still pass, including audio deletion on upload and discard.
 - Update `documentation/user-guide-review-and-upload.md` and `FEATURES.md` (F-010, F-011).
 
-### * Step 7: Add driving mode
+###   Step 7: Add driving mode
 A driving mode offers a near-full-screen target to start and stop notes, a small exit button, and keeps the screen on.
 
 - Add `DrivingModeScreen` to `:feature:capture` with the ready, recording and saved states from the Canvas mockup.
@@ -673,3 +680,38 @@ A driving mode offers a near-full-screen target to start and stop notes, a small
 - Write `documentation/driving-mode.md`; update `README.md` and `FEATURES.md`.
 - Check every `FEATURES.md` entry against the code, run the full test suite and `:androidApp:assembleDebug`.
 - Write the summary report to `.junie/reports/summary_<date>_<time>.md`, and give you the full Pixel 8a checklist.
+
+#### Resuming this plan
+
+**Mockup.** A copy is in the repository: `.junie/plans/fix-recording-logs-and-redesign-ui-mockup.html`. Read its "Driving mode" screens (ready, recording, saved). Use this copy if the Canvas of the planning session cannot be read.
+
+**Already in place for step 7**
+
+- `CaptureSource.DRIVING_MODE`.
+- `AppDestination.DrivingMode` and `AppNavigator.openDrivingMode()`. It is not a tab, so there is no bottom bar, and back already leaves it.
+- The "Driving mode" long-press shortcut (`AppShortcutPublisher`) and its routing (`ScreenRequestRouter`).
+- The Driving mode button on the Record tab (`RecordScreen.onDrivingModeClick`).
+- Start and stop tones, vibration, and their Settings switch.
+
+**Temporary pieces to replace**
+
+- `DrivingModeComingSoonScreen` in `:feature:capture` is a "Coming soon" placeholder, added at the user's request. Delete it with its test in `CaptureScreenSemanticsTest`.
+- In `App.kt`, the effect that stops and saves on leaving a screen treats driving mode as "leaving". Change its condition back to `destination != AppDestination.Record && destination != AppDestination.DrivingMode`, or driving mode will stop its own recordings.
+- Remove the "coming soon" wording from `AGENTS.md`, `FEATURES.md` (F-007, F-021), `documentation/user-guide-review-and-upload.md` and `documentation/voice-capture.md`.
+
+**Still missing**
+
+- The driving mode screen and its view model state.
+- `onKeepScreenOnChanged` on `App()` and `FLAG_KEEP_SCREEN_ON` in `MainActivity`.
+- Back while recording must stop and save.
+- Tests, `documentation/driving-mode.md`, `README.md`.
+
+**Build environment.** JDK 21 and the Android SDK (`/opt/android-sdk`) were installed by hand and may be missing in a new workspace. `.junie/investigations/` holds the environment scripts, and `.junie/reports/summary_2026-12-22_23-10.md` has details. The user wants this to be part of the environment in future; no setup script has been added yet.
+
+```
+ANDROID_HOME=/opt/android-sdk ./gradlew testDebugUnitTest :androidApp:assembleDebug
+```
+
+Baseline when work stopped: 202 tests passed and the debug APK built.
+
+**Not yet checked on a phone.** Steps 4–6 (launcher icons, shortcuts, theme and tabs, review screen, map) have automated tests only.
