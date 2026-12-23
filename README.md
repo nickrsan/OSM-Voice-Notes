@@ -2,6 +2,12 @@
 
 **OpenStreetMap Voice Notes** is a **Compose Multiplatform (CMP)** application—built for **Android first** and architected for **iOS**—that lets cyclists, pedestrians, drivers, and everyday travelers capture geo-located **OpenStreetMap (OSM) field notes** hands-free while on the move, stage them locally with raw audio and transcribed text, and review or refine them on an interactive map before uploading to OpenStreetMap under their own OSM account.
 
+## LICENSE
+All code here is MIT Licensed and is unrestricted. I will add a formal license file soon.
+
+## DOWNLOADS
+I have not yet verified much of this codebase. Consider it alpha quality and only suitable for testers and developers, not for public announcements. You may retrieve an android download from the artifacts on the most recent GitHub Actions run. Releases will come later once I have a stable signing key. Regardless, you must know how to sideload apps onto your device to install the Android app. This is now getting harder to do (thanks Google), so if it has been a while since you've sideloaded, look up a current guide.
+
 ---
 
 ## Key Features
