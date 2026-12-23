@@ -144,6 +144,11 @@ class FakeCapturePermissionController(
     var openSettingsInvocations: Int = 0
         private set
 
+    /** Sets what is already granted, without a dialog. */
+    fun setStatus(status: CapturePermissionStatus) {
+        _status.value = status
+    }
+
     override suspend fun requestCapturePermissions(): CapturePermissionStatus {
         requestInvocations++
         _status.value = grantedOnRequest

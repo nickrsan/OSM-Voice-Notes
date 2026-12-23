@@ -6,7 +6,7 @@ The app keeps a diagnostic log on your phone. Export it when something goes wron
 
 ### Export the log
 
-1. Open **Settings**, then tap **Diagnostics & Log Export**.
+1. Open the **Settings** tab, then tap **Diagnostics**.
 2. Tap one of:
    - **Share log** to send the file with another app.
    - **Save** to choose a folder, for example Downloads, and keep a copy there.

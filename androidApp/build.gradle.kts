@@ -43,9 +43,15 @@ kotlin {
                 implementation(libs.androidx.test.junit)
                 implementation(libs.androidx.work.testing)
                 implementation(libs.robolectric)
+                implementation(libs.androidx.compose.ui.test.junit4)
             }
         }
     }
+}
+
+dependencies {
+    // The empty activity that Compose UI tests render into (debug builds only).
+    debugImplementation(libs.androidx.compose.ui.test.manifest)
 }
 
 android {

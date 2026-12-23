@@ -9,7 +9,7 @@ OpenStreetMap Voice Notes is a **Compose Multiplatform (CMP)** application targe
 
 The codebase uses Gradle convention plugins (`build-logic`) to maintain strict encapsulation across vertical feature and core modules:
 
-- **`:androidApp`**: Android application shell, `VoiceCaptureActivity` (transparent overlay), `shortcuts.xml` (Google Assistant / Gemini App Actions), `VoiceNoteTileService` (Quick Settings Tile), `VoiceNoteGlanceWidget` (Home Screen Widget), and `NoteUploadWorker` (`WorkManager`).
+- **`:androidApp`**: Android application shell, `VoiceCaptureActivity` (transparent overlay, also the "Record Note" launcher alias), `AppShortcutPublisher` (long-press shortcuts), `VoiceNoteTileService` (Quick Settings Tile), `VoiceNoteGlanceWidget` (Home Screen Widget), and `NoteUploadWorker` (`WorkManager`).
 - **`:iosApp`**: iOS application entry point and `AppIntents` / Siri Shortcuts bridge (`VoiceNoteAppShortcuts.swift`).
 - **`:composeApp`**: Shared navigation host, dependency container (`AppContainer`), and top-level Compose application shell (`App()`).
 - **`:core:model`**: Pure Kotlin Multiplatform domain entities (`VoiceNote`, `GeoLocation` / `Coordinates`, `NoteStatus`, `CaptureSource`, `GpsConfidence`, `NearbyOsmNote`, `OsmUserProfile`, `OsmEnvironment`, `AppSettings`, `VoiceHashtagParser`).
@@ -19,7 +19,7 @@ The codebase uses Gradle convention plugins (`build-logic`) to maintain strict e
 - **`:core:ui`**: Shared Material 3 high-contrast theme, GPS confidence badges, accessible controls, and OpenStreetMap attribution components.
 - **`:core:testing`**: Deterministic fakes (`FakeLocationProvider`, `FakeVoiceCaptureEngine`, `FakeAudioFilePlayer`, `FakeOsmNotesApiClient`, `FakeCaptureNotificationManager`, `FakeBackgroundSyncScheduler`, `InMemoryVoiceNoteRepository`) for headless unit and integration tests.
 - **`:feature:capture`**: `CaptureVoiceNoteUseCase`, `SilenceEndpointDetector`, `TranscribeStagedNotesUseCase`, `VoiceCaptureViewModel`, and `VoiceCaptureOverlayScreen` (eyes-free field capture mode).
-- **`:feature:map`**: `expect`/`actual` `OsmMapView` wrapping MapLibre Native, offline tile cache management, accuracy circles, nearby OSM note markers, and draggable pin callbacks.
+- **`:feature:map`**: `expect`/`actual` `OsmMapView` wrapping MapLibre Native, offline tile cache management, accuracy circles, nearby OSM note markers, and a centred pin that reports its position when the map is panned under it (`PinCameraSync`).
 - **`:feature:review`**: `StagedNotesListScreen`, `NoteReviewDetailScreen`, `NoteReviewViewModel`, audio playback scrub bar, duplicate-note warning banner, and accessible 5-meter cardinal pin-nudge buttons.
 - **`:feature:auth`**: `OsmAuthViewModel` and `OsmAccountScreen` for OAuth 2.0 PKCE login, Sandbox/Production environment display, and token management.
 - **`:feature:settings`**: `SettingsViewModel` and `SettingsScreen` for configuring OSM Sandbox vs. Production, post-capture notifications, offline tile cache limits, and audio retention overrides.

@@ -34,7 +34,9 @@ data class VoiceCaptureUiState(
     /** Recording has ended and the note is being written; it must not be interrupted. */
     val isSaving: Boolean = false,
     /** Set when recording is impossible because the microphone was denied. */
-    val deniedPermissions: CapturePermissionStatus? = null
+    val deniedPermissions: CapturePermissionStatus? = null,
+    /** Text arrived with the intent and is being saved; there is nothing to stop. */
+    val isStagingSuppliedText: Boolean = false
 )
 
 /**
@@ -55,10 +57,10 @@ class VoiceCaptureViewModel(
     private var sessionGeneration = 0
 
     /**
-     * Entry point called when an Android Assistant App Action, Quick Settings Tile,
-     * Home Screen Widget, Shortcut, or in-app FAB launches voice capture.
+     * Entry point called when the Record Note icon, Quick Settings Tile, Home Screen Widget,
+     * Shortcut, shared text, or the in-app button launches voice capture.
      *
-     * @param preTranscribedText Non-null when Google Assistant / Gemini passes the spoken note text directly.
+     * @param preTranscribedText Non-null when the intent already carries the note text.
      * @param source The trigger that launched capture.
      */
     fun handleCaptureLaunch(
@@ -80,7 +82,8 @@ class VoiceCaptureViewModel(
             _uiState.value = VoiceCaptureUiState(
                 isCapturing = true,
                 statusHeadline = "Locking GPS coordinates for Assistant voice note…",
-                liveTranscription = preTranscribedText
+                liveTranscription = preTranscribedText,
+                isStagingSuppliedText = true
             )
             activeCaptureJob = scope.launch {
                 val result = captureUseCase.captureAssistantPreTranscribedNote(
@@ -210,6 +213,19 @@ class VoiceCaptureViewModel(
         _uiState.update { it.copy(isCapturing = false, isSaving = true, statusHeadline = "Saving note…") }
         scope.launch {
             captureUseCase.stopInteractiveCapture()
+        }
+    }
+
+    /** Looks up the position while nothing is recording, so the GPS state shows before the start. */
+    fun refreshIdleLocation() {
+        val current = _uiState.value
+        val isIdle = !current.isCapturing && !current.isSaving && !current.isAwaitingPermission &&
+            current.stagedNote == null
+        if (!isIdle || !permissionController.status.value.locationGranted) return
+        val generation = sessionGeneration
+        scope.launch {
+            val location = captureUseCase.currentLocation() ?: return@launch
+            if (generation == sessionGeneration) _uiState.update { it.copy(lockedLocation = location) }
         }
     }
 

@@ -7,16 +7,16 @@
 ## Key Features
 
 ### 1. Eyes-Free Voice Capture & Quick Triggers
-- **Google Assistant & Gemini Integration**: Say *"OK Google, capture an OpenStreetMap Voice Note"* (via Android App Actions `shortcuts.xml` for `actions.intent.CREATE_THING` and `actions.intent.RECORD_AUDIO`).
+- **Start by Voice**: Say *"Hey Google, open Record Note"* to open the app's second launcher icon, which starts recording at once. (The assistant opens the app; it does not pass your words to it.)
 - **Hybrid Voice Pipeline**:
-  - **Pre-Transcribed Intent**: If the voice assistant passes transcribed text directly, the app immediately locks high-accuracy GPS coordinates and stages the note locally.
-  - **Record, then Transcribe**: If launched without text—or via the **Quick Settings Tile**, **Home Screen Widget**, **Launcher App Shortcut**, or **In-App Capture Button**—an eyes-free, high-contrast overlay (`>= 64dp` touch targets) records `.m4a` audio until you tap stop or stop speaking. The text is then transcribed in the background from the saved audio (`SpeechRecognizer`, Android 13+).
+  - **Shared Text**: If text is shared to the app, it immediately locks high-accuracy GPS coordinates and stages the note locally.
+  - **Record, then Transcribe**: From the **Record Note** icon, **Quick Settings Tile**, **Home Screen Widget**, **Launcher App Shortcut**, or **In-App Capture Button**, the **Record** tab or a bottom sheet (`>= 64dp` touch targets) records `.m4a` audio until you tap stop or stop speaking. The text is then transcribed in the background from the saved audio (`SpeechRecognizer`, Android 13+).
 - **Moving-User GPS Accuracy Refinement**: Coordinates are locked the moment you begin speaking (not when you review later) and refined throughout the speech window if a higher-accuracy satellite fix arrives. Captures latitude, longitude, horizontal accuracy (`meters`), compass heading (`degrees`), and travel speed (`m/s`).
 - **Voice-Activated Hashtags**: Automatically converts spoken phrases like *"hashtag wheelchair"* or *"hashtag streetlamp"* into standard OSM hashtags (`#wheelchair`, `#streetlamp`).
 
 ### 2. Interactive Desk Review & Duplicate Prevention
 - **Audio Verification**: Listen back to staged `.m4a` voice recordings made in windy, noisy, or driving environments while editing the transcribed text.
-- **Interactive MapLibre View & Draggable Pin**: Inspect the GPS accuracy circle, drag the map pin to correct road offset or GPS lag, or use accessible **5-meter North / South / East / West** cardinal nudge buttons.
+- **Interactive MapLibre View & Centred Pin**: Inspect the GPS accuracy circle, slide the map under the centred pin to correct road offset or GPS lag, or use accessible **5-meter North / South / East / West** cardinal nudge buttons.
 - **Nearby Open OSM Notes Check**: Automatically queries OpenStreetMap within 150 meters (`GET /api/0.6/notes.json?bbox=...&closed=0`) so you can inspect existing open notes and choose **"Add as Comment to Note #ID"** instead of creating a duplicate note.
 
 ### 3. Opt-In On-Device AI Tagging Suggestions & OSM Wiki Guidance
@@ -48,29 +48,31 @@
    - Grant **Location** (*Precise / While using the app*) and **Microphone** permissions when prompted so the app can lock GPS coordinates and record voice notes.
 
 ### 2. Connecting Your OpenStreetMap Account
-1. Open **OpenStreetMap Voice Notes** and navigate to the **Account** tab.
+1. Open **OpenStreetMap Voice Notes** and open **Settings > OpenStreetMap account**.
 2. Choose your target environment in **Settings** (or on the Account screen):
    - **OSM Development Sandbox (`master.apis.dev.openstreetmap.org`)**: Default for testing without modifying the live public map.
    - **OSM Production (`www.openstreetmap.org`)**: Use when ready to contribute real notes and tags to OpenStreetMap.
 3. Tap **Sign in with OpenStreetMap (OAuth 2.0 PKCE)** to authorize your account in the browser and return via `osmvoicenotes://oauth/callback`.
 
 ### 3. Capturing a Voice Note in the Field
-You can trigger a voice note in four ways:
-- **Voice Assistant (Google Assistant / Gemini)**: Say *"OK Google, capture an OpenStreetMap Voice Note"* (or *"Record an OpenStreetMap Voice Note"*).
+You can trigger a voice note in these ways:
+- **Record Note Icon**: The app installs a second icon, **Record Note**, that starts recording as soon as you tap it.
+- **By Voice**: Say *"Hey Google, open Record Note"*, then speak your note after the start tone.
+- **Long-Press Shortcut**: Press and hold either app icon and choose **Record note**.
 - **Quick Settings Tile**: Swipe down your Android notification shade, tap the pencil/edit icon, and drag the **OSM Voice Note** tile into your active tiles for 1-tap capture from any screen.
 - **Home Screen Widget**: Long-press your home screen -> **Widgets** -> add the **OSM Voice Notes** widget to see your staged note badge count and a large microphone trigger button.
-- **In-App Capture Button**: Open the app and tap the **Capture Voice Note** button.
+- **Record Tab**: Open the app and tap the large record button.
 
-Speak your observation naturally (for example: *"Missing crosswalk on Main Street near the library, hashtag wheelchair"*). The overlay locks your GPS coordinates immediately, displays the recording time and a level meter, and stages the note locally when you stop. The text appears on the note a little later.
+Speak your observation naturally (for example: *"Missing crosswalk on Main Street near the library, hashtag wheelchair"*). The app locks your GPS coordinates immediately, displays the recording time and a level meter, and stages the note locally when you stop. The text appears on the note a little later.
 
 ### 4. Reviewing, Refining & Uploading Notes
-1. Open the **Staged Notes** list when you are back at your desk or stopped safely.
+1. Open the **Notes** tab when you are back at your desk or stopped safely.
 2. Each card shows a **GPS Confidence Badge** (`Green <= 10m`, `Amber 10–35m`, `Red > 35m`), capture timestamp, and transcription preview.
 3. Tap a note to open the **Desk Review** screen:
    - **Listen & Edit**: Use the audio player bar to play back your original `.m4a` recording and refine the text.
-   - **Adjust Location**: Drag the pin on the interactive MapLibre map or tap the **N / S / E / W (5m)** buttons to align the pin with the exact feature. Tap **Reset to Original GPS** at any time to restore the captured coordinates.
-   - **Check Nearby Open Notes**: If an open OSM note already exists within 150m, select **Comment on Existing Note #ID** to append your observation rather than filing a duplicate.
-   - **Approve & Upload**: Tap **Approve & Upload Note**. If you are offline, the note enters `QUEUED_FOR_UPLOAD` and uploads automatically when internet connectivity returns.
+   - **Adjust Location**: Slide the interactive MapLibre map under the centred pin, or tap the arrow buttons to move the pin 5 m north, south, east or west, to align the pin with the exact feature. Tap **Reset** at any time to restore the captured coordinates.
+   - **Check Nearby Open Notes**: If an open OSM note already exists within 150m, open the **Nearby open notes** section and select **Comment on #ID** to append your observation rather than filing a duplicate.
+   - **Approve & Upload**: Tap **Upload** in the bar at the bottom. If you are offline, the note enters `QUEUED_FOR_UPLOAD` and uploads automatically when internet connectivity returns.
 
 ### 5. Using Optional On-Device AI Tagging Suggestions
 1. Go to **Settings** and enable **Enable On-Device AI Tag Suggestions** (disabled by default).
@@ -99,7 +101,7 @@ The project uses a **Vertical Feature Module** Compose Multiplatform architectur
 ```text
 osm-voice-notes/
 ├── .github/workflows/          # CI/CD workflows (PR build/test & release branch APK packaging)
-├── androidApp/                 # Android application entry point, App Actions, Quick Tile, Glance Widget, WorkManager
+├── androidApp/                 # Android application entry point, launcher icons, Quick Tile, Glance Widget, WorkManager
 ├── iosApp/                     # iOS entry point & Siri / AppIntents bridge stub
 ├── composeApp/                 # Shared Compose Multiplatform navigation host & dependency container
 ├── build-logic/                # Gradle convention plugins (kmp.library, kmp.compose.feature)
@@ -147,16 +149,16 @@ osm-voice-notes/
    ./gradlew :androidApp:installDebug
    ```
 
-5. **Test Google Assistant / Deep-Link Voice Capture via `adb`**:
+5. **Test Voice Capture Entry Points via `adb`**:
    ```bash
-   # Trigger hands-free capture with pre-transcribed assistant text:
+   # Stage a note from shared text:
    adb shell am start -a android.intent.action.SEND -t text/plain \
      --es android.intent.extra.TEXT "Bench with backrest near the trailhead" \
      org.osm.voicenotes.android.debug/org.osm.voicenotes.android.VoiceCaptureActivity
 
-   # Trigger the interactive audio capture overlay:
-   adb shell am start -a org.osm.voicenotes.ACTION_CAPTURE_VOICE_NOTE \
-     org.osm.voicenotes.android.debug/org.osm.voicenotes.android.VoiceCaptureActivity
+   # Open the "Record Note" launcher icon, which starts recording:
+   adb shell am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER \
+     org.osm.voicenotes.android.debug/org.osm.voicenotes.android.RecordNoteLauncherAlias
    ```
 
 ### Running the Test Suite
@@ -208,6 +210,7 @@ This repository includes two automated GitHub Actions workflows under [`.github/
 Additional user and developer documentation is maintained in the [`documentation/`](documentation/) directory:
 - [Architecture & Vertical KMP Modules](documentation/architecture.md)
 - [Voice Capture Pipeline & Assistant Integration](documentation/voice-capture-and-assistant.md)
+- [Follow-up: Gemini AppFunctions](documentation/gemini-appfunctions-followup.md)
 - [OpenStreetMap API v0.6 & OAuth 2.0 PKCE](documentation/osm-api-and-oauth.md)
 - [User Guide: Reviewing, Refining & Uploading Notes](documentation/user-guide-review-and-upload.md)
 - [On-Device AI Tagging Suggestions & OSM Wiki Guidance](documentation/on-device-ai-tagging.md)

@@ -8,8 +8,12 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.Url
 import io.ktor.http.headersOf
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.osm.voicenotes.core.model.OsmEnvironment
 import org.osm.voicenotes.core.model.OsmUserProfile
@@ -104,6 +108,29 @@ class OsmRequestLoggingTest {
         assertContains(loggedText, "Nearby notes request failed")
         assertFalse("47.60" in loggedText)
         assertFalse("-122.33" in loggedText)
+    }
+
+    @Test
+    fun cancelledRequestsAreNotLoggedAsFailures() = runTest {
+        val requestStarted = CompletableDeferred<Unit>()
+        val engine = MockEngine {
+            requestStarted.complete(Unit)
+            awaitCancellation()
+        }
+        val client = KtorOsmNotesApiClient(createOsmHttpClient(HttpClient(engine)))
+
+        val request = launch {
+            client.fetchNearbyOpenNotes(
+                latitude = 47.6062,
+                longitude = -122.3321,
+                radiusMeters = 150.0,
+                environment = OsmEnvironment.SANDBOX
+            )
+        }
+        requestStarted.await()
+        request.cancelAndJoin()
+
+        assertFalse("failed" in loggedText, loggedText)
     }
 
     @Test

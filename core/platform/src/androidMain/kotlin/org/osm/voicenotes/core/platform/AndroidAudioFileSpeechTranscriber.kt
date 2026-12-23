@@ -205,6 +205,8 @@ class RecognizerSpeechSessionRunner(context: Context) : SpeechSessionRunner {
             writeAudio(audio, fromByte, writeEnd, bytesWritten)
 
             val segments = mutableListOf<String>()
+            // Partial results arrive by the hundred, so only their number is logged.
+            val partialResultCount = AtomicInteger(0)
             var recognizer: SpeechRecognizer? = null
             try {
                 val isOnDevice = isOnDeviceAvailable()
@@ -217,8 +219,9 @@ class RecognizerSpeechSessionRunner(context: Context) : SpeechSessionRunner {
                 AppLog.info(TAG, "Using the ${if (isOnDevice) "on-device" else "default"} recognizer")
 
                 val end = withTimeoutOrNull(timeoutMillis) {
-                    listen(activeRecognizer, recognitionIntent(readEnd, audio.sampleRate), segments)
+                    listen(activeRecognizer, recognitionIntent(readEnd, audio.sampleRate), segments, partialResultCount)
                 }
+                AppLog.info(TAG, "Received ${partialResultCount.get()} partial result(s)")
                 val progress = estimatePipeProgress(audio.bytes.size, fromByte, bytesWritten.get())
                 SpeechSessionResult(
                     segments = segments.toList(),
@@ -282,7 +285,8 @@ class RecognizerSpeechSessionRunner(context: Context) : SpeechSessionRunner {
     private suspend fun listen(
         recognizer: SpeechRecognizer,
         intent: Intent,
-        segments: MutableList<String>
+        segments: MutableList<String>,
+        partialResultCount: AtomicInteger
     ): SessionEnd = suspendCancellableCoroutine { continuation ->
         fun finish(errorCode: Int?) {
             if (continuation.isActive) continuation.resume(SessionEnd(errorCode))
@@ -305,7 +309,10 @@ class RecognizerSpeechSessionRunner(context: Context) : SpeechSessionRunner {
             override fun onRmsChanged(rmsdB: Float) = Unit
             override fun onBufferReceived(buffer: ByteArray?) = Unit
 
-            override fun onPartialResults(partialResults: Bundle?) = AppLog.info(TAG, "onPartialResults")
+            override fun onPartialResults(partialResults: Bundle?) {
+                partialResultCount.incrementAndGet()
+            }
+
             override fun onEvent(eventType: Int, params: Bundle?) = AppLog.info(TAG, "onEvent $eventType")
 
             override fun onResults(results: Bundle?) {

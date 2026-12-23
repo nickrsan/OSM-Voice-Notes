@@ -1,7 +1,9 @@
 <resources>
     <string name="app_name">OSM Voice Notes</string>
-    <string name="shortcut_short_label">Capture OSM Note</string>
-    <string name="shortcut_long_label">Capture an OpenStreetMap Voice Note</string>
+    <!-- Label of the second launcher icon; this is the name to say to a voice assistant. -->
+    <string name="record_note_label">Record Note</string>
+    <string name="shortcut_record_note">Record note</string>
+    <string name="shortcut_driving_mode">Driving mode</string>
     <string name="tile_label">OSM Voice Note</string>
     <string name="widget_description">One-tap OpenStreetMap Voice Note capture &amp; staged queue count</string>
 </resources>

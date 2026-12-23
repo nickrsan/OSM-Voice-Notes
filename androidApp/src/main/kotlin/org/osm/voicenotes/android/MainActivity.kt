@@ -2,14 +2,16 @@ package org.osm.voicenotes.android
 
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.browser.customtabs.CustomTabsIntent
 import org.osm.voicenotes.App
-import org.osm.voicenotes.AppDestination
+import org.osm.voicenotes.AppNavigator
 import org.osm.voicenotes.android.diagnostics.DiagnosticLogSharing
 import org.osm.voicenotes.core.platform.AndroidCaptureNotificationManager
 import org.osm.voicenotes.core.platform.AppLog
@@ -23,6 +25,7 @@ import java.io.File
 class MainActivity : ComponentActivity() {
 
     private lateinit var appContainer: AppContainer
+    private lateinit var navigator: AppNavigator
 
     /** Report waiting for the user to pick where to save it; kept across activity recreation. */
     private var pendingSaveSourcePath: String? = null
@@ -41,6 +44,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
 
         appContainer = appGraph.appContainer
         appGraph.capturePermissionController.attach(this)
@@ -50,11 +54,14 @@ class MainActivity : ComponentActivity() {
 
         handleIncomingDeepLink(intent)
 
-        val initialDestination = resolveInitialDestination(intent)
+        // A recreated activity keeps the screen it was on; a new one starts where the intent asks.
+        navigator = AppNavigator.restore(savedInstanceState?.getStringArrayList(STATE_NAVIGATION))
+            ?: AppNavigator().also { openRequestedScreen(intent, it) }
+        val deviceSummary = buildDeviceSummary()
         setContent {
             App(
                 appContainer = appContainer,
-                initialDestination = initialDestination,
+                navigator = navigator,
                 onOpenExternalUrl = { url ->
                     runCatching {
                         CustomTabsIntent.Builder().build().launchUrl(this, Uri.parse(url))
@@ -63,7 +70,8 @@ class MainActivity : ComponentActivity() {
                     }
                 },
                 onShareDiagnosticLog = ::shareDiagnosticLog,
-                onSaveDiagnosticLog = ::saveDiagnosticLog
+                onSaveDiagnosticLog = ::saveDiagnosticLog,
+                deviceSummary = deviceSummary
             )
         }
     }
@@ -72,6 +80,7 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         AppLog.info("Intent", "Main screen received action ${intent.action}")
         handleIncomingDeepLink(intent)
+        openRequestedScreen(intent, navigator)
     }
 
     override fun onStop() {
@@ -82,6 +91,7 @@ class MainActivity : ComponentActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putString(STATE_PENDING_SAVE_PATH, pendingSaveSourcePath)
+        outState.putStringArrayList(STATE_NAVIGATION, ArrayList(navigator.save()))
     }
 
     private fun shareDiagnosticLog(filePath: String) {
@@ -114,17 +124,24 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun resolveInitialDestination(incoming: Intent?): AppDestination {
+    /** A tap on a note's notification (or "Review note" in the quick sheet) opens that note. */
+    private fun openRequestedScreen(incoming: Intent?, target: AppNavigator) {
         if (incoming?.action == AndroidCaptureNotificationManager.ACTION_REVIEW_NOTE) {
             val noteId = incoming.getStringExtra(AndroidCaptureNotificationManager.EXTRA_NOTE_ID)
-            if (!noteId.isNullOrBlank()) {
-                return AppDestination.NoteReviewDetail(noteId)
-            }
+            if (!noteId.isNullOrBlank()) target.openNote(noteId)
         }
-        return AppDestination.StagedNotesList
+    }
+
+    /** Shown on the Diagnostics screen, above the log. */
+    private fun buildDeviceSummary(): String {
+        val versionName = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }
+            .onFailure { AppLog.warn("Diagnostics", "Unable to read the app version", it) }
+            .getOrNull()
+        return "App ${versionName ?: "unknown"} \u00b7 ${Build.MODEL} \u00b7 Android ${Build.VERSION.RELEASE}"
     }
 
     private companion object {
         const val STATE_PENDING_SAVE_PATH = "state_pending_log_save_path"
+        const val STATE_NAVIGATION = "state_navigation_back_stack"
     }
 }

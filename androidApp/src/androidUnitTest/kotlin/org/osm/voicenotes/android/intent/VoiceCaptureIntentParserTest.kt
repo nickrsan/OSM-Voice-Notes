@@ -34,6 +34,14 @@ class VoiceCaptureIntentParserTest {
     }
 
     @Test
+    fun recognisesTheRecordNoteLauncherIcon() {
+        val parsed = VoiceCaptureIntentParser.parse(action = Intent.ACTION_MAIN, extras = emptyMap())
+
+        assertNull(parsed.preTranscribedText)
+        assertEquals(CaptureSource.LAUNCHER_ICON, parsed.captureSource)
+    }
+
+    @Test
     fun preservesQuickSettingsTileAndWidgetCaptureSources() {
         val tileParsed = VoiceCaptureIntentParser.parse(
             action = VoiceCaptureIntentParser.ACTION_CAPTURE_VOICE_NOTE,

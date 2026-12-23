@@ -9,7 +9,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
@@ -24,7 +25,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import org.osm.voicenotes.core.model.OsmEnvironment
-import org.osm.voicenotes.core.ui.OsmEnvironmentBanner
+import org.osm.voicenotes.core.ui.OsmEnvironmentChip
+import org.osm.voicenotes.core.ui.OsmScreen
 
 /**
  * OpenStreetMap Account & OAuth 2.0 PKCE Login screen displaying the authenticated
@@ -39,25 +41,21 @@ fun OsmAccountScreen(
     onBackClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Column(
-        modifier = modifier.fillMaxSize()
+    OsmScreen(
+        title = "OpenStreetMap account",
+        modifier = modifier,
+        onBackClick = onBackClick,
+        backContentDescription = "Back to settings",
+        actions = { OsmEnvironmentChip(state.activeEnvironment) }
     ) {
-        OsmEnvironmentBanner(environment = state.activeEnvironment)
-
         Column(
             verticalArrangement = Arrangement.spacedBy(16.dp),
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(20.dp)
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp)
         ) {
-            Text(
-                text = "OpenStreetMap Account",
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold
-            )
-
             Card(
-                shape = RoundedCornerShape(16.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
@@ -125,7 +123,6 @@ fun OsmAccountScreen(
 
             // Environment Selector (Sandbox Default vs Production)
             Card(
-                shape = RoundedCornerShape(16.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
@@ -167,18 +164,6 @@ fun OsmAccountScreen(
                     color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.bodyMedium
                 )
-            }
-
-            OutlinedButton(
-                onClick = onBackClick,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(minHeight = 48.dp)
-                    .semantics {
-                        contentDescription = "Back to staged notes"
-                    }
-            ) {
-                Text("Back to Staged Notes")
             }
         }
     }

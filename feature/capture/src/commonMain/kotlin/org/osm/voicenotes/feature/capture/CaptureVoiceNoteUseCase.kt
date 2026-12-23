@@ -86,8 +86,14 @@ class CaptureVoiceNoteUseCase(
 
     private var activeSession: InteractiveSession? = null
 
+    /** The current position, or null when none can be had. Used before a recording starts. */
+    suspend fun currentLocation(): GeoLocation? =
+        locationProvider.captureCurrentLocation(settingsStorage.settings.value.gpsTimeoutMillis)
+            .onFailure { AppLog.warn("Gps", "No location before recording", it) }
+            .getOrNull()
+
     /**
-     * Handles Branch A: Google Assistant / Gemini / Siri intent that already includes transcribed text.
+     * Handles Branch A: an intent that already carries the note text (shared text, or an assistant that supplies it).
      */
     suspend fun captureAssistantPreTranscribedNote(
         preTranscribedText: String,

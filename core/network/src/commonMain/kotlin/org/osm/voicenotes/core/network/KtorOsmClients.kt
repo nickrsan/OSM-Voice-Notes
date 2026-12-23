@@ -66,6 +66,14 @@ private val OsmRequestLogging = createClientPlugin("OsmRequestLogging") {
 }
 
 /**
+ * Logs a failed API call. A cancelled call is not a failure: screens cancel their requests
+ * when the user moves on, and those would bury real errors in the log.
+ */
+private fun warnUnlessCancelled(tag: String, message: String, error: Throwable) {
+    if (error !is CancellationException) AppLog.warn(tag, message, error)
+}
+
+/**
  * Creates a configured Ktor [HttpClient] with kotlinx.serialization JSON support
  * and privacy-preserving request logging.
  */
@@ -235,7 +243,7 @@ class KtorOsmNotesApiClient(
             )
         }.filter { it.isOpen && it.distanceMeters <= radiusMeters * 1.3 }
             .sortedBy { it.distanceMeters }
-    }.onFailure { AppLog.warn("OsmApi", "Nearby notes request failed", it) }
+    }.onFailure { warnUnlessCancelled("OsmApi", "Nearby notes request failed", it) }
 
     override suspend fun createNote(
         latitude: Double,
@@ -263,7 +271,7 @@ class KtorOsmNotesApiClient(
 
         val createdFeature = jsonParser.decodeFromString<OsmNoteFeatureDto>(response.bodyAsText())
         createdFeature.properties.id
-    }.onFailure { AppLog.warn("OsmApi", "Create note failed", it) }
+    }.onFailure { warnUnlessCancelled("OsmApi", "Create note failed", it) }
 
     override suspend fun commentOnNote(
         osmNoteId: Long,
@@ -288,7 +296,7 @@ class KtorOsmNotesApiClient(
 
         val updatedFeature = jsonParser.decodeFromString<OsmNoteFeatureDto>(response.bodyAsText())
         updatedFeature.properties.id
-    }.onFailure { AppLog.warn("OsmApi", "Comment on note #$osmNoteId failed", it) }
+    }.onFailure { warnUnlessCancelled("OsmApi", "Comment on note #$osmNoteId failed", it) }
 
     internal data class BoundingBox(
         val minLon: Double,
@@ -426,7 +434,7 @@ class OsmAuthManager(
         authStorage.saveProfile(profile)
         AppLog.info("OAuth", "Sign-in completed for ${environment.name}")
         profile
-    }.onFailure { AppLog.warn("OAuth", "Sign-in failed", it) }
+    }.onFailure { warnUnlessCancelled("OAuth", "Sign-in failed", it) }
 }
 
 /**
@@ -543,7 +551,7 @@ class KtorOsmElementApiClient(
                 members = relationMembers
             )
         }.sortedBy { it.distanceMeters }
-    }.onFailure { AppLog.warn("OsmApi", "Nearby map objects request failed", it) }
+    }.onFailure { warnUnlessCancelled("OsmApi", "Nearby map objects request failed", it) }
 
     override suspend fun uploadTagChangeset(
         target: TagUploadTarget,
@@ -652,7 +660,7 @@ class KtorOsmElementApiClient(
 
         AppLog.info("OsmApi", "Tag changeset #$changesetId uploaded")
         uploadResult
-    }.onFailure { AppLog.warn("OsmApi", "Tag upload failed", it) }
+    }.onFailure { warnUnlessCancelled("OsmApi", "Tag upload failed", it) }
 
     internal companion object {
         fun escapeXmlAttribute(raw: String): String =

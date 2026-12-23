@@ -3,7 +3,7 @@
 ### End-User Guide: Signing in to OpenStreetMap & Environment Safety
 
 1. **Signing In (`OsmAccountScreen`)**:
-   - Open the **Account** tab and tap **Sign In with OpenStreetMap (OAuth 2.0 PKCE)**.
+   - Open **Settings > OpenStreetMap account** and tap **Sign In with OpenStreetMap (OAuth 2.0 PKCE)**.
    - Approve the `write_notes` and `read_prefs` permissions in the browser prompt.
    - Your OpenStreetMap display name and user ID are displayed, and all subsequent note uploads and comments are attributed to your OSM account.
 2. **Sandbox vs. Production Mode**:

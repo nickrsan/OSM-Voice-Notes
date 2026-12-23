@@ -21,6 +21,7 @@ import org.osm.voicenotes.core.testing.FakeSettingsStorage
 import org.osm.voicenotes.core.testing.FakeTranscriptionScheduler
 import org.osm.voicenotes.core.testing.FakeVoiceCaptureEngine
 import org.osm.voicenotes.core.testing.InMemoryVoiceNoteRepository
+import org.osm.voicenotes.core.ui.formatElapsedTime
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -76,6 +77,33 @@ class CaptureSessionTest {
             )
         )
         advanceUntilIdle()
+    }
+
+    @Test
+    fun looksUpThePositionWhileIdle() = runTest {
+        permissions.setStatus(
+            CapturePermissionStatus(microphoneGranted = true, locationGranted = true, notificationsGranted = true)
+        )
+        val viewModel = viewModel()
+
+        viewModel.refreshIdleLocation()
+        advanceUntilIdle()
+
+        assertNotNull(viewModel.uiState.value.lockedLocation)
+        assertFalse(viewModel.uiState.value.isCapturing)
+    }
+
+    @Test
+    fun doesNotAskForThePositionWithoutLocationPermission() = runTest {
+        permissions.setStatus(
+            CapturePermissionStatus(microphoneGranted = true, locationGranted = false, notificationsGranted = true)
+        )
+        val viewModel = viewModel()
+
+        viewModel.refreshIdleLocation()
+        advanceUntilIdle()
+
+        assertNull(viewModel.uiState.value.lockedLocation)
     }
 
     @Test

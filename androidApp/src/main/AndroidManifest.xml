@@ -19,6 +19,7 @@
     <application
         android:name=".OsmVoiceNotesApplication"
         android:allowBackup="true"
+        android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
@@ -49,19 +50,21 @@
                 <action android:name="org.osm.voicenotes.action.REVIEW_NOTE" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
-
-            <meta-data
-                android:name="android.app.shortcuts"
-                android:resource="@xml/shortcuts" />
         </activity>
 
-        <!-- Hands-Free Voice Capture Overlay Activity (Assistant BII, Tile, Widget, Shortcut) -->
+        <!--
+            Hands-Free Voice Capture Overlay Activity (Record Note icon, Tile, Widget, Shortcut, share).
+            Its own task affinity keeps the two launcher icons from reopening each other's screen, and
+            singleTop delivers a repeated launch to onNewIntent so that it starts a new recording.
+        -->
         <activity
             android:name=".VoiceCaptureActivity"
             android:exported="true"
             android:showWhenLocked="true"
             android:turnScreenOn="true"
             android:excludeFromRecents="true"
+            android:launchMode="singleTop"
+            android:taskAffinity="${applicationId}.capture"
             android:theme="@android:style/Theme.Translucent.NoTitleBar">
             <intent-filter>
                 <action android:name="android.intent.action.INSERT" />
@@ -71,6 +74,19 @@
                 <category android:name="android.intent.category.VOICE" />
             </intent-filter>
         </activity>
+
+        <!-- Second app-drawer icon that starts recording at once: "Hey Google, open Record Note" -->
+        <activity-alias
+            android:name=".RecordNoteLauncherAlias"
+            android:targetActivity=".VoiceCaptureActivity"
+            android:exported="true"
+            android:icon="@mipmap/ic_record_note"
+            android:label="@string/record_note_label">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
 
         <!-- Quick Settings Tile Service for 1-Tap Field Capture -->
         <service

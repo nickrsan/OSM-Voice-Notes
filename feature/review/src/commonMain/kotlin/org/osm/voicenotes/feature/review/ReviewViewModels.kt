@@ -41,8 +41,8 @@ import org.osm.voicenotes.core.platform.VoiceCaptureEngine
  * Filter tabs in the Staged Notes Queue screen (`StagedNotesListScreen`).
  */
 enum class NotesQueueFilter(val displayName: String) {
-    NEEDS_REVIEW("Needs Review"),
-    QUEUED_OR_FAILED("Upload Queue"),
+    NEEDS_REVIEW("To review"),
+    QUEUED_OR_FAILED("Queued"),
     UPLOADED_HISTORY("Uploaded")
 }
 

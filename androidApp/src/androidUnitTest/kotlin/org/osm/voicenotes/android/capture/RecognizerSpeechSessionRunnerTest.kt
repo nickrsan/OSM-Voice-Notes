@@ -18,8 +18,10 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.runner.RunWith
+import org.osm.voicenotes.core.platform.AppLog
 import org.osm.voicenotes.core.platform.PcmAudio
 import org.osm.voicenotes.core.platform.RecognizerSpeechSessionRunner
+import org.osm.voicenotes.core.testing.RecordingDiagnosticLogStore
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.shadows.ShadowSpeechRecognizer
@@ -39,8 +41,9 @@ class RecognizerSpeechSessionRunnerTest {
     private val audio = PcmAudio(ByteArray(32_000), 16_000)
 
     @AfterTest
-    fun restoreMainDispatcher() {
+    fun restoreMainDispatcherAndLog() {
         Dispatchers.resetMain()
+        AppLog.reset()
     }
 
     private fun results(text: String) = Bundle().apply {
@@ -75,6 +78,23 @@ class RecognizerSpeechSessionRunnerTest {
 
         assertEquals(listOf("broken bench"), result.segments)
         assertNull(result.errorCode)
+    }
+
+    @Test
+    fun logsOneSummaryInsteadOfEveryPartialResult() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val log = RecordingDiagnosticLogStore()
+        AppLog.install(log)
+        val session = startSession()
+        val recognizer = shadowOf(ShadowSpeechRecognizer.getLatestSpeechRecognizer())
+
+        repeat(3) { recognizer.triggerOnPartialResults(results("broken")) }
+        recognizer.triggerOnResults(results("broken bench"))
+        shadowOf(Looper.getMainLooper()).idle()
+        session.await()
+
+        val partialLines = log.entries.filter { it.message.contains("partial", ignoreCase = true) }
+        assertEquals(listOf("Received 3 partial result(s)"), partialLines.map { it.message })
     }
 
     @Test

@@ -54,7 +54,7 @@ enum class TranscriptionStatus {
  */
 @Serializable
 enum class CaptureSource {
-    /** Google Assistant / Gemini App Action that supplied pre-transcribed note text in the intent. */
+    /** Another app or an assistant supplied the note text in the intent, e.g. "share text". */
     ASSISTANT_WITH_TEXT,
 
     /** Voice assistant intent that launched the app without text, triggering in-app audio + STT capture. */
@@ -70,5 +70,11 @@ enum class CaptureSource {
     APP_SHORTCUT,
 
     /** Prominent microphone action button inside the main application UI. */
-    IN_APP_BUTTON
+    IN_APP_BUTTON,
+
+    /** The second app-drawer icon, "Record Note", also opened by name through an assistant. */
+    LAUNCHER_ICON,
+
+    /** The large start target of driving mode. */
+    DRIVING_MODE
 }

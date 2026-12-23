@@ -618,7 +618,7 @@ Each recorded note is staged at once as "Transcribing…" and receives its text 
 - Update `documentation/voice-capture.md`, `documentation/architecture.md` and `FEATURES.md`.
 - Pause here and ask for a test on the Pixel 8a before step 4, because only a real device shows whether the recognizer accepts the saved audio.
 
-###   Step 4: Add the Record Note launcher icon and replace the App Actions declarations
+### ✓ Step 4: Add the Record Note launcher icon and replace the App Actions declarations
 A second launcher icon starts a recording immediately, shortcuts work in debug and release builds, and nothing in the app or docs claims an Assistant integration that does not exist.
 
 - Add `RecordNoteLauncherAlias` to `AndroidManifest.xml`, targeting `VoiceCaptureActivity`, with its own label and icon.
@@ -631,7 +631,7 @@ A second launcher icon starts a recording immediately, shortcuts work in debug a
 - Tests: intent parser cases, a Robolectric manifest check for the alias and the removed capabilities.
 - Update `FEATURES.md` (F-007).
 
-###   Step 5: Apply the Material 3 theme and the tabbed navigation shell
+### ✓ Step 5: Apply the Material 3 theme and the tabbed navigation shell
 The app follows the system light or dark setting, stays clear of the system bars, and is organised as Record, Notes and Settings tabs with working back navigation.
 
 - Read the approved Canvas mockup in full first, as described in the UI Design tab. Stop and ask if it cannot be read.
@@ -647,7 +647,7 @@ The app follows the system light or dark setting, stays clear of the system bars
 - Tests: navigator, Robolectric Compose semantics and touch-target checks for the Record screen and quick sheet.
 - Update `documentation/user-guide-review-and-upload.md` and `FEATURES.md` (F-011, F-014).
 
-###   Step 6: Rebuild the note review screen and fix the map
+### ✓ Step 6: Rebuild the note review screen and fix the map
 The review screen shows a working map that pans under a centred pin, with the redesigned layout and a pinned Discard and Upload bar.
 
 - Patch `OsmMapView.android.kt`: forward lifecycle events to `MapView`, remove the drag overlay, report the camera target on idle through `onPinDragged`, size the accuracy circle from metres per pixel, and log style or tile failures.
@@ -660,7 +660,7 @@ The review screen shows a working map that pans under a centred pin, with the re
 - Tests: Robolectric Compose check for the four nudge buttons and the action bar; existing review tests still pass, including audio deletion on upload and discard.
 - Update `documentation/user-guide-review-and-upload.md` and `FEATURES.md` (F-010, F-011).
 
-###   Step 7: Add driving mode
+### * Step 7: Add driving mode
 A driving mode offers a near-full-screen target to start and stop notes, a small exit button, and keeps the screen on.
 
 - Add `DrivingModeScreen` to `:feature:capture` with the ready, recording and saved states from the Canvas mockup.

@@ -2,6 +2,7 @@ package org.osm.voicenotes.android
 
 import android.app.Application
 import android.content.Context
+import org.osm.voicenotes.android.shortcut.AppShortcutPublisher
 import org.osm.voicenotes.core.platform.AppLog
 import org.osm.voicenotes.core.platform.FileDiagnosticLogStore
 import org.osm.voicenotes.core.platform.installCrashLogging
@@ -27,6 +28,7 @@ class OsmVoiceNotesApplication : Application() {
         AppLog.install(logStore, isFullDetailEnabled = { graph.isDiagnosticFullDetailEnabled })
         installCrashLogging()
         AppLog.info("App", "Process started")
+        AppShortcutPublisher.publish(this)
     }
 }
 

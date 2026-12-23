@@ -2,18 +2,17 @@
 
 ### End-User Guide: Capturing OpenStreetMap Voice Notes Hands-Free
 
-You can capture geo-located OpenStreetMap Voice Notes while walking, cycling, or driving using four hands-free triggers:
+You can capture geo-located OpenStreetMap Voice Notes while walking, cycling, or driving. Each of these opens the capture screen over whatever you are doing and starts recording:
 
-1. **Google Assistant / Gemini Voice Command**:
-   - Say: *"OK Google, capture an OpenStreetMap Voice Note"* or *"OK Google, create a note in OSM Voice Notes: Missing crosswalk on Main Street"*.
-   - If your voice assistant passes the transcribed text directly, the app immediately locks your high-accuracy GPS coordinates, stages the note locally, and vibrates twice (`NOTE_STAGED`) without interrupting your navigation.
-   - If launched without pre-transcribed text, the high-contrast **Voice Capture Overlay** opens automatically over the lock screen, locks your GPS coordinates, and records compressed `.m4a` audio.
-2. **Android Quick Settings Tile (`OSM Voice Note`)**:
-   - Swipe down the notification shade and tap **OSM Voice Note** to launch the capture overlay with one tap.
-3. **Home Screen Widget (`VoiceNoteGlanceWidget`)**:
-   - Tap **Mic: Capture Voice Note** on your home screen or lock screen widget.
-4. **Spoken Hashtags**:
-   - Say *"hashtag wheelchair"* or *"hashtag streetlamp"* while speaking; the app automatically normalizes spoken tags into `#wheelchair` and `#streetlamp`.
+1. **The Record Note icon**: the app installs a second icon, **Record Note**, next to **OSM Voice Notes**.
+2. **By voice**: say *"Hey Google, open Record Note"*. The assistant only opens the icon; it does not pass your words to the app, so speak your note after the start tone. The assistant cannot create a note from a sentence such as "add a note that…".
+3. **Long-press shortcut**: press and hold either app icon and choose **Record note**. You can drag it to the home screen.
+4. **Quick Settings tile**: swipe down the notification shade and tap **OSM Voice Note**.
+5. **Home screen widget**: tap **Mic: Capture Voice Note**.
+
+**Sharing text**: from another app, share some text to **OSM Voice Notes** to stage it as a note at your current position, without recording.
+
+**Spoken hashtags**: say *"hashtag wheelchair"* or *"hashtag streetlamp"* while speaking; the app turns them into `#wheelchair` and `#streetlamp`.
 
 ---
 
@@ -29,7 +28,7 @@ The first time you record, Android asks for the **microphone** and your **locati
 #### How a recording ends
 | You | What happens |
 |---|---|
-| Tap **Done Speaking** | The note is saved. |
+| Tap the red stop button | The note is saved. |
 | Stop speaking | The note is saved after 4 seconds of silence. |
 | Say nothing | The recording ends after 10 seconds. The audio is still saved. |
 | Keep talking | The recording ends at 2 minutes and is saved. |
@@ -88,4 +87,10 @@ Transcription needs **Android 13 or later** and a speech recognition service on 
   - Recognizers are allowed to ignore supplied audio. The pipe shows whether the audio was read; if it was not, the result is discarded, because it would have come from the live microphone.
   - Notes without text (`VoiceNote.hasUploadableText`) are refused by `SyncApprovedNotesUseCase`.
 - `VoiceCaptureIntentParser`:
-  - Extracts `note_text`, `Intent.EXTRA_TEXT`, or `thing.name` from incoming Android App Actions (`shortcuts.xml`) and resolves the appropriate `CaptureSource`.
+  - Extracts `note_text`, `Intent.EXTRA_TEXT`, or `thing.name` from an incoming intent and resolves the `CaptureSource`. A `MAIN` intent means the Record Note icon (`LAUNCHER_ICON`).
+
+#### Launcher entry points (`:androidApp`)
+- `RecordNoteLauncherAlias` is an `<activity-alias>` for `VoiceCaptureActivity`, labelled "Record Note". The label is the spoken name, so changing it changes the voice command.
+- `VoiceCaptureActivity` has its own `taskAffinity`, so neither icon reopens what the other left on screen, and is `singleTop`, so a repeated launch arrives in `onNewIntent` and starts a new recording. Start `MainActivity` from it with `FLAG_ACTIVITY_NEW_TASK`.
+- `AppShortcutPublisher` publishes **Record note** and **Driving mode** at process start, once for each launcher icon. They are not declared in XML, which would hard-code the package name; the debug build is installed under a different one.
+- AppFunctions, which would let Gemini pass note text, is described in [`gemini-appfunctions-followup.md`](./gemini-appfunctions-followup.md).
