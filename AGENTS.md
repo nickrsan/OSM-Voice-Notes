@@ -45,3 +45,21 @@ making modifications, consult this file to understand what existing features
 should be maintained. When adding a feature, add a line to the file with more
 information and confirm that no prior feature has been improperly changed by comparing
 the feature list with the code.
+
+## Project-Specific Architecture, OSM & Safety Guidelines
+
+### 1. OpenStreetMap API Safety & Tile Usage Policy Compliance
+- **Sandbox Default Rule**: All automated tests, local debug builds, and agent verification runs MUST target the **OpenStreetMap Development Sandbox** (`https://master.apis.dev.openstreetmap.org`) or a local Ktor `MockEngine`. Never run automated tests or agent scripts against production `https://api.openstreetmap.org`.
+- **Custom User-Agent Requirement**: OSM's API and Tile Usage Policy strictly require a descriptive `User-Agent` header (`OSM-Voice-Notes-KMP/0.1.0 (https://github.com/nickrsan/osm-voice-notes)`). Never use default Ktor/OkHttp User-Agent strings, which OSM servers block.
+- **Map Attribution Requirement**: Every screen displaying OpenStreetMap data or tiles must visibly render `© OpenStreetMap contributors` with a link to `https://www.openstreetmap.org/copyright`.
+
+### 2. Compose Multiplatform (`commonMain` vs. `androidMain` / `iosMain`) Boundaries
+- **No Platform Leaks in `commonMain`**: Avoid platform-specific Android/iOS APIs inside `commonMain`. Use `kotlinx-datetime`, `kotlinx-coroutines`, `kotlinx-serialization`, and Ktor/Room KMP in shared code, and isolate OS-specific APIs behind contracts in `:core:platform`.
+- **Deterministic Fakes for Hardware Dependencies**: Any `expect`/`actual` or platform hardware service (GPS location, microphone recording, SpeechRecognizer, OAuth browser launch, background sync) must have a corresponding deterministic fake in `:core:testing` (`FakeLocationProvider`, `FakeVoiceCaptureEngine`, `FakeOsmNotesApiClient`, `FakeAudioFilePlayer`) so full capture-to-upload flows can be tested headlessly in CI/container environments without physical GPS or microphone hardware.
+
+### 3. Privacy, Audio Lifecycle & Secrets Hygiene
+- **Zero Committed Secrets**: OAuth 2.0 Client IDs / Redirect URIs for production must be loaded via configuration / `local.properties` / environment variables and never hardcoded as confidential secrets in git-tracked source files.
+- **Strict Audio Cleanup Verification**: Any modification to the note upload or discard pipeline must include a test asserting that the staged `.m4a` file is deleted from local storage when a note transitions to `UPLOADED` or `DISCARDED`.
+
+### 4. Accessibility & Eyes-Free Safety Standards
+- **Semantics & Touch Target Gate**: Every interactive Compose element in `:feature:capture` and `:feature:review` must specify `contentDescription` / semantics properties and maintain minimum touch target sizes (`48.dp` standard, `64.dp` in Field Capture Overlay) and accessible button alternatives (`Move Pin North / South / East / West`) for map pin dragging.
