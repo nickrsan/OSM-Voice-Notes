@@ -4,10 +4,13 @@ sessionId: session-261222-210134-2wzq
 
 > **PLAN STATUS: NOT COMPLETE** (as of 2026-12-23)
 >
-> Steps 1–6 are done. **Step 7 (driving mode) has not been built.**
-> The user asked to stop here and continue at a later time.
-> To continue, read "Resuming this plan" under Step 7 at the end of this file.
-> Remove this notice, and the "Unfinished work" section of `AGENTS.md`, when step 7 is done.
+> Steps 1–6 are done. **Two steps are pending:**
+>
+> - **Step 7 (driving mode)** has not been built. The user asked to stop before it and continue at a later time.
+> - **Step 8 (require the release signing key)** is a follow-up added later, not yet implemented.
+>
+> To continue with step 7, read "Resuming this plan" under Step 7.
+> Remove this notice, and the "Unfinished work" section of `AGENTS.md`, only when steps 7 and 8 are both done.
 
 # Requirements
 
@@ -128,6 +131,14 @@ When the plan is done:
 - After a stop, a "Note saved" confirmation shows for about 2 seconds. A tap during it starts the next note.
 - The screen stays on while driving mode is open.
 - Back exits when idle. While recording, back stops and saves.
+
+**R8. Release signing (follow-up, not yet implemented)**
+
+- The release workflow fails, without publishing any APK, when a signing secret is missing.
+- The secrets are `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD`.
+- The error names the missing secrets and never prints a value.
+- Pull request builds and local builds keep working without them.
+- The repository documentation explains this behaviour and how to create the key.
 
 ### Non-Functional Requirements
 
@@ -289,6 +300,12 @@ The cause of the 5-second stop is confirmed as far as "the session ends when the
 - `OsmMapView.android.kt` forwards lifecycle events, removes the drag overlay, reports the camera target when the map goes idle, and sizes the accuracy circle from metres per pixel.
 - The map's HTTP client sends `OsmEnvironment.OSM_USER_AGENT`.
 - `App()` gains two lambdas in the style of `onOpenExternalUrl`: `onKeepScreenOnChanged` and the diagnostics share and save actions.
+
+**Release signing (follow-up)**
+
+- Today `.github/workflows/release-apk.yml` only prints a message when `ANDROID_KEYSTORE_BASE64` is missing. `androidApp/build.gradle.kts` then signs the release APK with the runner's debug key, so it generally cannot update an installed copy.
+- The check belongs in the workflow, before the tests run. The Gradle fallback stays, so that local builds still produce an installable APK.
+- The debug APK that the workflow also attaches stays signed with the runner's debug key. A consistent debug key is not part of this follow-up. If it is added later, it must be a different key from the release key, because pull request builds run unmerged code.
 
 ### Data Models / Contracts
 
@@ -715,3 +732,19 @@ ANDROID_HOME=/opt/android-sdk ./gradlew testDebugUnitTest :androidApp:assembleDe
 Baseline when work stopped: 202 tests passed and the debug APK built.
 
 **Not yet checked on a phone.** Steps 4–6 (launcher icons, shortcuts, theme and tabs, review screen, map) have automated tests only.
+
+###   Step 8: Require the release signing key and document it
+The release workflow fails when a signing secret is missing, and the repository says so. This is a follow-up that does not depend on step 7.
+
+- Patch the keystore step in `.github/workflows/release-apk.yml`: check all four `ANDROID_KEY*` secrets, report the missing names without values, and exit with an error before the tests and the build.
+- Rename that step, which currently calls the keystore "Optional".
+- Keep the debug-key fallback in `androidApp/build.gradle.kts` for local builds, and update its comment to say that the release workflow requires the key.
+- Leave `.github/workflows/pr-build-and-test.yml` without the release key.
+- Update `documentation/ci-cd-and-releases.md`:
+  - The release workflow does not run to completion without the four secrets.
+  - How to create the key with `keytool`, encode it with `base64`, and add the secrets.
+  - Back up the keystore and password; never commit the file. Losing them means installed copies cannot be updated.
+  - The release and debug apps install side by side with separate notes, and debug APKs built on GitHub generally cannot update one another.
+- Correct any statement in `README.md` or elsewhere that says a release builds without the secrets, and update `FEATURES.md` if it describes release signing.
+- Test: extend `CiWorkflowAndReadmeVerificationTest` to assert that the release workflow fails on missing signing secrets and that the documentation names all four.
+- Run the full test suite and write the summary report to `.junie/reports/`.
