@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.osm.voicenotes.core.model.OsmEnvironment
+import org.osm.voicenotes.core.model.OsmOAuthClientIds
 import org.osm.voicenotes.core.model.OsmUserProfile
 import org.osm.voicenotes.core.platform.AppLog
 import org.osm.voicenotes.core.platform.DiagnosticLogSink
@@ -165,7 +166,7 @@ class OsmRequestLoggingTest {
         val result = authManager.handleAuthorizationCallback(
             code = "auth_code_xyz_123",
             state = state,
-            clientId = "client"
+            clientIds = OsmOAuthClientIds(sandbox = "client")
         )
 
         assertTrue(result.isSuccess)

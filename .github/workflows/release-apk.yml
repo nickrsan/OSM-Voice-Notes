@@ -60,6 +60,9 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          # Compiled into both APKs, so that users can sign in to either OpenStreetMap server.
+          OSM_SANDBOX_OAUTH_CLIENT_ID: ${{ secrets.OSM_SANDBOX_OAUTH_CLIENT_ID }}
+          OSM_PRODUCTION_OAUTH_CLIENT_ID: ${{ secrets.OSM_PRODUCTION_OAUTH_CLIENT_ID }}
         run: ./gradlew :androidApp:assembleRelease :androidApp:assembleDebug --no-daemon --stacktrace
 
       - name: Stage Named APKs and Checksums

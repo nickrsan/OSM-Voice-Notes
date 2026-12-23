@@ -67,6 +67,25 @@ enum class OsmEnvironment(
 }
 
 /**
+ * OAuth 2.0 client IDs of this app's registrations on OpenStreetMap, one per [OsmEnvironment],
+ * because the Sandbox and Production are separate servers with separate registrations.
+ *
+ * The values are supplied when the app is built. A blank value means that the build has no ID
+ * for that server, so signing in to it is not possible. The IDs are public identifiers: the
+ * app signs in with PKCE and has no client secret.
+ */
+data class OsmOAuthClientIds(
+    val sandbox: String = "",
+    val production: String = ""
+) {
+    /** The client ID registered on the server of [environment]; blank if there is none. */
+    fun forEnvironment(environment: OsmEnvironment): String = when (environment) {
+        OsmEnvironment.SANDBOX -> sandbox
+        OsmEnvironment.PRODUCTION -> production
+    }
+}
+
+/**
  * Authenticated OpenStreetMap user profile and OAuth2 token metadata.
  */
 @Serializable

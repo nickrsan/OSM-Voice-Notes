@@ -130,6 +130,12 @@ osm-voice-notes/
    cd osm-voice-notes
    ```
 
+   To sign in to OpenStreetMap from your own build, first add your OAuth client IDs to `local.properties`, one for each server ([how to register](documentation/osm-api.md#configuring-oauth-client-ids)):
+   ```properties
+   OSM_SANDBOX_OAUTH_CLIENT_ID=your-sandbox-client-id
+   OSM_PRODUCTION_OAUTH_CLIENT_ID=your-production-client-id
+   ```
+
 2. **Build the Android Debug APK**:
    ```bash
    ./gradlew :androidApp:assembleDebug --no-daemon
@@ -191,6 +197,7 @@ This repository includes two automated GitHub Actions workflows under [`.github/
   - Runs the full multi-module unit, database, network, and end-to-end test suite (`./gradlew testDebugUnitTest`).
   - Verifies that the Android Debug APK compiles cleanly (`./gradlew :androidApp:assembleDebug`).
   - Uploads JUnit test reports and the PR debug APK as workflow artifacts.
+  - Compiles the `OSM_SANDBOX_OAUTH_CLIENT_ID` and `OSM_PRODUCTION_OAUTH_CLIENT_ID` repository secrets into the APK.
 - **Runner Approval & Secrets Safety**:
   - Uses least-privilege `contents: read` permissions and enforces `OSM_DEFAULT_ENVIRONMENT=SANDBOX`.
   - To require maintainer approval before runners execute on external/fork PRs (or before secrets are exposed), ensure **Settings -> Actions -> General -> Fork pull request workflows from outside collaborators** is set to **"Require approval for all outside collaborators"** (or configure a required reviewer on a GitHub Environment if protected secrets are added).
@@ -200,6 +207,7 @@ This repository includes two automated GitHub Actions workflows under [`.github/
 - **What It Does**:
   - Executes the verification test suite (`./gradlew testDebugUnitTest`).
   - Builds both the release and debug APKs (`./gradlew :androidApp:assembleRelease :androidApp:assembleDebug`).
+  - Compiles in the same two OAuth client ID repository secrets; without them the APKs cannot sign in ([details](documentation/ci-cd-and-releases.md#3-repository-secrets-for-openstreetmap-sign-in)).
   - Signs the release APK with a production keystore if `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD` are configured in repository secrets (otherwise falls back to default signing so an installable APK is always produced).
   - Generates `SHA256SUMS.txt` and attaches the built APKs both to the **GitHub Actions workflow summary artifacts** and to a new **GitHub Release** tagged `release-YYYY.MM.DD-<short-sha>`.
 

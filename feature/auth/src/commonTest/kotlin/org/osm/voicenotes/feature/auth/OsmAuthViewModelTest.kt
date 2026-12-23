@@ -6,6 +6,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.osm.voicenotes.core.model.OsmEnvironment
+import org.osm.voicenotes.core.model.OsmOAuthClientIds
 import org.osm.voicenotes.core.testing.FakeOsmOAuthClient
 import org.osm.voicenotes.core.testing.FakeSecureAuthStorage
 import org.osm.voicenotes.core.testing.FakeSettingsStorage
@@ -30,6 +31,7 @@ class OsmAuthViewModelTest {
             oauthClient = oauthClient,
             authStorage = authStorage,
             settingsStorage = settingsStorage,
+            oauthClientIds = OsmOAuthClientIds(sandbox = "sandbox_id", production = "production_id"),
             scope = TestScope(dispatcher)
         )
         advanceUntilIdle()
@@ -57,5 +59,56 @@ class OsmAuthViewModelTest {
         advanceUntilIdle()
         assertFalse(viewModel.uiState.value.isAuthenticated)
         assertNull(authStorage.currentProfile.value)
+    }
+
+    @Test
+    fun eachServerSignsInWithItsOwnClientId() = runTest {
+        val viewModel = OsmAuthViewModel(
+            oauthClient = FakeOsmOAuthClient(),
+            authStorage = FakeSecureAuthStorage(),
+            settingsStorage = FakeSettingsStorage(),
+            oauthClientIds = OsmOAuthClientIds(sandbox = "sandbox_id", production = "production_id"),
+            scope = TestScope(StandardTestDispatcher(testScheduler))
+        )
+        advanceUntilIdle()
+
+        viewModel.startOAuthLogin()
+        advanceUntilIdle()
+        val sandboxUrl = requireNotNull(viewModel.uiState.value.pendingAuthorizationUrl)
+        assertTrue(sandboxUrl.startsWith(OsmEnvironment.SANDBOX.oauthAuthorizeUrl))
+        assertTrue(sandboxUrl.contains("client_id=sandbox_id&"))
+
+        viewModel.selectEnvironment(OsmEnvironment.PRODUCTION)
+        advanceUntilIdle()
+        viewModel.startOAuthLogin()
+        advanceUntilIdle()
+        val productionUrl = requireNotNull(viewModel.uiState.value.pendingAuthorizationUrl)
+        assertTrue(productionUrl.startsWith(OsmEnvironment.PRODUCTION.oauthAuthorizeUrl))
+        assertTrue(productionUrl.contains("client_id=production_id&"))
+    }
+
+    @Test
+    fun signInWithoutAClientIdExplainsInsteadOfOpeningTheBrowser() = runTest {
+        val viewModel = OsmAuthViewModel(
+            oauthClient = FakeOsmOAuthClient(),
+            authStorage = FakeSecureAuthStorage(),
+            settingsStorage = FakeSettingsStorage(),
+            oauthClientIds = OsmOAuthClientIds(production = "production_id"),
+            scope = TestScope(StandardTestDispatcher(testScheduler))
+        )
+        advanceUntilIdle()
+
+        viewModel.startOAuthLogin()
+        advanceUntilIdle()
+
+        assertNull(viewModel.uiState.value.pendingAuthorizationUrl)
+        assertFalse(viewModel.uiState.value.isAuthenticating)
+        val error = assertNotNull(viewModel.uiState.value.errorMessage)
+        assertTrue(error.contains(OsmEnvironment.SANDBOX.displayName))
+
+        // The message is about the Sandbox, so it goes away with a change of server.
+        viewModel.selectEnvironment(OsmEnvironment.PRODUCTION)
+        advanceUntilIdle()
+        assertNull(viewModel.uiState.value.errorMessage)
     }
 }

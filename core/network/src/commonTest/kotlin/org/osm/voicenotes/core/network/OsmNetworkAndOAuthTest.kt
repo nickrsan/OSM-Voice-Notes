@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.test.runTest
 import org.osm.voicenotes.core.model.OsmElementType
 import org.osm.voicenotes.core.model.OsmEnvironment
+import org.osm.voicenotes.core.model.OsmOAuthClientIds
 import org.osm.voicenotes.core.model.OsmUserProfile
 import org.osm.voicenotes.core.model.TagUploadTarget
 import org.osm.voicenotes.core.platform.SecureAuthStorage
@@ -255,7 +256,7 @@ class OsmNetworkAndOAuthTest {
         val profileResult = authManager.handleAuthorizationCallback(
             code = "auth_code_xyz",
             state = state,
-            clientId = "osm_client_id_dev"
+            clientIds = OsmOAuthClientIds(sandbox = "osm_client_id_dev", production = "osm_client_id_live")
         )
 
         assertTrue(profileResult.isSuccess)
@@ -264,6 +265,62 @@ class OsmNetworkAndOAuthTest {
         assertEquals("osm_cyclist", profile.displayName)
         assertEquals("sandbox_access_token_abc", profile.accessToken)
         assertEquals(profile, authStorage.currentProfile.value)
+    }
+
+    /**
+     * Starts a sign-in on [environment] and completes it, returning the URL and form of the token
+     * request, or null if none was sent. Everything goes to a `MockEngine`.
+     */
+    private suspend fun exchangeCode(
+        environment: OsmEnvironment,
+        clientIds: OsmOAuthClientIds
+    ): Pair<String, String>? {
+        var tokenRequest: Pair<String, String>? = null
+        val mockEngine = MockEngine { request ->
+            if (request.url.encodedPath == "/oauth2/token") {
+                tokenRequest = request.url.toString() to request.body.toByteArray().decodeToString()
+                respond(
+                    content = """{"access_token": "token", "scope": "write_notes"}""",
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
+                )
+            } else {
+                respond("Not found", HttpStatusCode.NotFound)
+            }
+        }
+        val authManager = OsmAuthManager(
+            httpClient = createOsmHttpClient(HttpClient(mockEngine)),
+            authStorage = TestSecureAuthStorage()
+        )
+        val authUrl = Url(
+            authManager.buildAuthorizationRequestUrl(clientId = "unused", environment = environment)
+        )
+        authManager.handleAuthorizationCallback(
+            code = "code",
+            state = requireNotNull(authUrl.parameters["state"]),
+            clientIds = clientIds
+        )
+        return tokenRequest
+    }
+
+    @Test
+    fun tokenExchangeUsesTheClientIdOfTheServerWhereSignInStarted() = runTest {
+        val clientIds = OsmOAuthClientIds(sandbox = "sandbox_id", production = "production_id")
+
+        val sandbox = requireNotNull(exchangeCode(OsmEnvironment.SANDBOX, clientIds))
+        assertEquals(OsmEnvironment.SANDBOX.oauthTokenUrl, sandbox.first)
+        assertTrue(sandbox.second.contains("client_id=sandbox_id"))
+
+        val production = requireNotNull(exchangeCode(OsmEnvironment.PRODUCTION, clientIds))
+        assertEquals(OsmEnvironment.PRODUCTION.oauthTokenUrl, production.first)
+        assertTrue(production.second.contains("client_id=production_id"))
+    }
+
+    @Test
+    fun noTokenIsRequestedWithoutAClientIdForThatServer() = runTest {
+        val onlySandbox = OsmOAuthClientIds(sandbox = "sandbox_id")
+
+        assertEquals(null, exchangeCode(OsmEnvironment.PRODUCTION, onlySandbox))
     }
 
     @Test

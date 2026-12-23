@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import org.osm.voicenotes.core.model.OsmEnvironment
+import org.osm.voicenotes.core.model.OsmOAuthClientIds
 import org.osm.voicenotes.core.model.OsmUserProfile
 import org.osm.voicenotes.core.network.OsmOAuthClient
 import org.osm.voicenotes.core.platform.SecureAuthStorage
@@ -36,7 +37,7 @@ class OsmAuthViewModel(
     private val oauthClient: OsmOAuthClient,
     private val authStorage: SecureAuthStorage,
     private val settingsStorage: SettingsStorage,
-    private val oauthClientId: String = DEFAULT_SANDBOX_CLIENT_ID,
+    private val oauthClientIds: OsmOAuthClientIds = OsmOAuthClientIds(),
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 ) {
     private val _uiState = MutableStateFlow(
@@ -55,9 +56,12 @@ class OsmAuthViewModel(
             ) { profile, settings ->
                 profile to settings.osmEnvironment
             }.collect { (profile, env) ->
-                _uiState.value = _uiState.value.copy(
+                val previous = _uiState.value
+                _uiState.value = previous.copy(
                     currentProfile = profile,
-                    activeEnvironment = env
+                    activeEnvironment = env,
+                    // An error about one server says nothing about the other one.
+                    errorMessage = previous.errorMessage.takeIf { previous.activeEnvironment == env }
                 )
             }
         }
@@ -70,8 +74,16 @@ class OsmAuthViewModel(
     fun startOAuthLogin() {
         scope.launch {
             val env = _uiState.value.activeEnvironment
+            val clientId = oauthClientIds.forEnvironment(env)
+            if (clientId.isBlank()) {
+                // Opening the browser would only show an OpenStreetMap error page.
+                _uiState.value = _uiState.value.copy(
+                    errorMessage = "This build of the app is not set up for signing in to ${env.displayName}."
+                )
+                return@launch
+            }
             val authUrl = oauthClient.buildAuthorizationRequestUrl(
-                clientId = oauthClientId,
+                clientId = clientId,
                 redirectUri = OsmEnvironment.DEFAULT_OAUTH_REDIRECT_URI,
                 environment = env
             )
@@ -96,7 +108,7 @@ class OsmAuthViewModel(
             val result = oauthClient.handleAuthorizationCallback(
                 code = code,
                 state = state,
-                clientId = oauthClientId,
+                clientIds = oauthClientIds,
                 redirectUri = OsmEnvironment.DEFAULT_OAUTH_REDIRECT_URI
             )
             result.fold(
@@ -137,9 +149,5 @@ class OsmAuthViewModel(
                 errorMessage = null
             )
         }
-    }
-
-    companion object {
-        const val DEFAULT_SANDBOX_CLIENT_ID = "osm_voice_notes_kmp_sandbox_client"
     }
 }

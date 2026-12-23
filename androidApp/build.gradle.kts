@@ -1,4 +1,5 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import java.util.Properties
 
 plugins {
     alias(libs.plugins.androidApplication)
@@ -54,6 +55,28 @@ dependencies {
     debugImplementation(libs.androidx.compose.ui.test.manifest)
 }
 
+// The git-ignored local.properties file of a developer's own machine; absent in CI.
+val localProperties = Properties().apply {
+    val propertiesFile = rootProject.file("local.properties")
+    if (propertiesFile.exists()) propertiesFile.inputStream().use { load(it) }
+}
+
+/**
+ * The OpenStreetMap OAuth client ID called [name], as a Java string literal for `BuildConfig`.
+ * An environment variable (set from a repository secret in GitHub Actions) wins over
+ * `local.properties`. Without either the value is empty and the app says sign-in is not set up.
+ */
+fun oauthClientIdLiteral(name: String): String {
+    val fromEnvironment = System.getenv(name)?.trim().orEmpty()
+    val clientId = fromEnvironment.ifEmpty { localProperties.getProperty(name)?.trim().orEmpty() }
+    // The value is pasted into generated source code, so refuse anything that is not an ID.
+    // The message deliberately leaves the value out of the build log.
+    require(clientId.all { it.isLetterOrDigit() || it == '-' || it == '_' }) {
+        "$name may only contain letters, digits, '-' and '_'"
+    }
+    return "\"$clientId\""
+}
+
 android {
     namespace = "org.osm.voicenotes.android"
     compileSdk = 35
@@ -64,6 +87,14 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "0.1.0"
+
+        listOf("OSM_SANDBOX_OAUTH_CLIENT_ID", "OSM_PRODUCTION_OAUTH_CLIENT_ID").forEach { name ->
+            buildConfigField("String", name, oauthClientIdLiteral(name))
+        }
+    }
+
+    buildFeatures {
+        buildConfig = true
     }
 
     signingConfigs {

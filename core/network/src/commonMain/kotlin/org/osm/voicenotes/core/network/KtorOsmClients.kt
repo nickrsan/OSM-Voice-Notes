@@ -31,6 +31,7 @@ import org.osm.voicenotes.core.model.NearbyOsmElement
 import org.osm.voicenotes.core.model.NearbyOsmNote
 import org.osm.voicenotes.core.model.OsmElementType
 import org.osm.voicenotes.core.model.OsmEnvironment
+import org.osm.voicenotes.core.model.OsmOAuthClientIds
 import org.osm.voicenotes.core.model.OsmRelationMember
 import org.osm.voicenotes.core.model.OsmUserProfile
 import org.osm.voicenotes.core.model.TagChangesetUploadResult
@@ -373,12 +374,16 @@ class OsmAuthManager(
     override suspend fun handleAuthorizationCallback(
         code: String,
         state: String,
-        clientId: String,
+        clientIds: OsmOAuthClientIds,
         redirectUri: String
     ): Result<OsmUserProfile> = runCatching {
         AppLog.info("OAuth", "Redirect received from the browser")
         val (codeVerifier, environment) = authStorage.consumePendingPkceVerifier(state)
             ?: throw IllegalStateException("OAuth state mismatch or expired PKCE session")
+
+        // The ID has to belong to the server that issued the code, which the pending session records.
+        val clientId = clientIds.forEnvironment(environment)
+        check(clientId.isNotBlank()) { "This build has no OAuth client ID for ${environment.name}" }
 
         val tokenResponse = httpClient.submitForm(
             url = environment.oauthTokenUrl,

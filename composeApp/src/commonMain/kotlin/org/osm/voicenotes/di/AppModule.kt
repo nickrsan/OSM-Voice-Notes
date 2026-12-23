@@ -5,6 +5,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import org.osm.voicenotes.core.database.VoiceNoteRepository
+import org.osm.voicenotes.core.model.OsmOAuthClientIds
 import org.osm.voicenotes.core.network.KtorOsmElementApiClient
 import org.osm.voicenotes.core.network.KtorOsmNotesApiClient
 import org.osm.voicenotes.core.network.OsmAuthManager
@@ -30,6 +31,8 @@ import org.osm.voicenotes.feature.settings.SettingsViewModel
 class AppContainer(
     val voiceNoteRepository: VoiceNoteRepository,
     val platformServices: PlatformServices,
+    /** Supplied by the platform from its build configuration; blank IDs disable signing in. */
+    private val oauthClientIds: OsmOAuthClientIds = OsmOAuthClientIds(),
     val osmNotesApiClient: OsmNotesApiClient = KtorOsmNotesApiClient(),
     val osmElementApiClient: OsmElementApiClient = KtorOsmElementApiClient(),
     val osmOAuthClient: OsmOAuthClient = OsmAuthManager(
@@ -122,6 +125,7 @@ class AppContainer(
             oauthClient = osmOAuthClient,
             authStorage = platformServices.secureAuthStorage,
             settingsStorage = platformServices.settingsStorage,
+            oauthClientIds = oauthClientIds,
             scope = appScope
         )
     }

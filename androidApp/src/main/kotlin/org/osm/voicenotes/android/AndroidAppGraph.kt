@@ -4,6 +4,7 @@ import android.content.Context
 import org.osm.voicenotes.android.permission.ActivityCapturePermissionController
 import org.osm.voicenotes.android.sync.WorkManagerBackgroundSyncScheduler
 import org.osm.voicenotes.core.database.createAndroidVoiceNoteRepository
+import org.osm.voicenotes.core.model.OsmOAuthClientIds
 import org.osm.voicenotes.core.platform.DiagnosticLogStore
 import org.osm.voicenotes.core.platform.PlatformServices
 import org.osm.voicenotes.di.AppContainer
@@ -41,7 +42,12 @@ class AndroidAppGraph(
     val appContainer: AppContainer by lazy {
         AppContainer(
             voiceNoteRepository = createAndroidVoiceNoteRepository(appContext),
-            platformServices = platformServices
+            platformServices = platformServices,
+            // Compiled in by androidApp/build.gradle.kts from the build machine's configuration.
+            oauthClientIds = OsmOAuthClientIds(
+                sandbox = BuildConfig.OSM_SANDBOX_OAUTH_CLIENT_ID,
+                production = BuildConfig.OSM_PRODUCTION_OAUTH_CLIENT_ID
+            )
         )
     }
 

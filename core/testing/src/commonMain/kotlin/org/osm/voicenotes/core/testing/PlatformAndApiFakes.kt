@@ -18,6 +18,7 @@ import org.osm.voicenotes.core.model.NoteStatus
 import org.osm.voicenotes.core.model.OnDeviceAiModelMode
 import org.osm.voicenotes.core.model.OsmElementType
 import org.osm.voicenotes.core.model.OsmEnvironment
+import org.osm.voicenotes.core.model.OsmOAuthClientIds
 import org.osm.voicenotes.core.model.OsmPresetAndWikiCatalog
 import org.osm.voicenotes.core.model.OsmUserProfile
 import org.osm.voicenotes.core.model.TagChangesetUploadResult
@@ -384,7 +385,7 @@ class FakeOsmOAuthClient : OsmOAuthClient {
     override suspend fun handleAuthorizationCallback(
         code: String,
         state: String,
-        clientId: String,
+        clientIds: OsmOAuthClientIds,
         redirectUri: String
     ): Result<OsmUserProfile> = callbackResult
 }
