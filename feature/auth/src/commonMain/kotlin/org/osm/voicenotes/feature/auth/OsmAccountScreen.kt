@@ -62,7 +62,7 @@ fun OsmAccountScreen(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.padding(16.dp)
                 ) {
-                    val profile = state.currentProfile
+                    val profile = state.signedInProfile
                     if (profile != null) {
                         Text(
                             text = "Signed in as ${profile.displayName}",
@@ -102,6 +102,14 @@ fun OsmAccountScreen(
                             text = "Sign in with your OpenStreetMap account using OAuth 2.0 with PKCE so approved voice notes and comments are attributed to your OSM profile.",
                             style = MaterialTheme.typography.bodyMedium
                         )
+                        // A stored sign-in that is not usable here belongs to the other server.
+                        state.currentProfile?.let { other ->
+                            Text(
+                                text = "You are signed in as ${other.displayName} on ${other.environment.displayName}. " +
+                                    "Signing in here replaces that sign-in.",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
                         Spacer(modifier = Modifier.height(8.dp))
                         Button(
                             onClick = onLoginClick,

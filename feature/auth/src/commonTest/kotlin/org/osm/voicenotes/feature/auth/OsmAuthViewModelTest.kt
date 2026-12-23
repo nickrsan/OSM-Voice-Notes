@@ -5,8 +5,10 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
+import kotlinx.datetime.Instant
 import org.osm.voicenotes.core.model.OsmEnvironment
 import org.osm.voicenotes.core.model.OsmOAuthClientIds
+import org.osm.voicenotes.core.model.OsmUserProfile
 import org.osm.voicenotes.core.testing.FakeOsmOAuthClient
 import org.osm.voicenotes.core.testing.FakeSecureAuthStorage
 import org.osm.voicenotes.core.testing.FakeSettingsStorage
@@ -59,6 +61,37 @@ class OsmAuthViewModelTest {
         advanceUntilIdle()
         assertFalse(viewModel.uiState.value.isAuthenticated)
         assertNull(authStorage.currentProfile.value)
+    }
+
+    @Test
+    fun aSignInCountsOnlyOnTheServerThatIssuedIt() = runTest {
+        val sandboxProfile = OsmUserProfile(
+            osmUserId = 7L,
+            displayName = "mapper_alex",
+            environment = OsmEnvironment.SANDBOX,
+            accessToken = "sandbox_token",
+            authenticatedAt = Instant.fromEpochMilliseconds(1_735_300_000_000L)
+        )
+        val authStorage = FakeSecureAuthStorage(initialProfile = sandboxProfile)
+        val viewModel = OsmAuthViewModel(
+            oauthClient = FakeOsmOAuthClient(),
+            authStorage = authStorage,
+            settingsStorage = FakeSettingsStorage(),
+            scope = TestScope(StandardTestDispatcher(testScheduler))
+        )
+        advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.isAuthenticated)
+
+        viewModel.selectEnvironment(OsmEnvironment.PRODUCTION)
+        advanceUntilIdle()
+        assertFalse(viewModel.uiState.value.isAuthenticated)
+        assertNull(viewModel.uiState.value.signedInProfile)
+        // Switching is not signing out: the sign-in stays until another one replaces it.
+        assertEquals(sandboxProfile, authStorage.currentProfile.value)
+
+        viewModel.selectEnvironment(OsmEnvironment.SANDBOX)
+        advanceUntilIdle()
+        assertEquals(sandboxProfile, viewModel.uiState.value.signedInProfile)
     }
 
     @Test

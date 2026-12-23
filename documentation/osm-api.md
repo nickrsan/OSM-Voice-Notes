@@ -11,7 +11,13 @@
    - When you are ready to contribute real field observations, switch the server in **Account** or **Settings** to **OpenStreetMap Production (`openstreetmap.org`)**. A red **Production – live** chip in the top bar confirms when Production mode is active.
 3. **Separate accounts**:
    - The Sandbox has its own user accounts. Create one on `https://master.apis.dev.openstreetmap.org` to sign in there; your `openstreetmap.org` account does not work on it.
-4. **"This build of the app is not set up for signing in"**:
+4. **One sign-in at a time**:
+   - A sign-in works only on the server where you made it; its token is never sent to the other one. After switching servers the app shows you as signed out until you sign in there.
+   - Signing in on the other server replaces the earlier sign-in. If you switch back without doing so, the earlier sign-in still works.
+5. **Queued notes follow the selected server**:
+   - An approved note uploads to whichever server is selected **at the time of upload**, which may differ from the one selected when you approved it. Check the queue before switching from the Sandbox to Production.
+   - If you are not signed in to the selected server, the note stays queued and tells you to sign in.
+6. **"This build of the app is not set up for signing in"**:
    - Whoever built your copy of the app did not give it an OAuth client ID for the selected server. See [Configuring OAuth client IDs](#configuring-oauth-client-ids).
 
 ---
@@ -64,6 +70,8 @@ Environment variables of the same names also work, and take precedence over `loc
 - `PkceGenerator.computeS256CodeChallenge(verifier)` computes the pure-Kotlin SHA-256 Base64URL challenge (`code_challenge_method=S256`).
 - `OsmAuthManager.buildAuthorizationRequestUrl(...)` stores `(state, codeVerifier, environment)` in `SecureAuthStorage` and builds the `/oauth2/authorize` URL.
 - `OsmAuthManager.handleAuthorizationCallback(code, state, clientIds)` verifies `state`, picks the client ID of the server where the sign-in started (even if another one has been selected since), exchanges `code` + `code_verifier` at `/oauth2/token`, fetches `/api/0.6/user/details.json`, and persists `OsmUserProfile`.
+
+- Only one `OsmUserProfile` is stored. Get the token for a request with `profile.accessTokenFor(environment)`, which returns null for any server but the issuing one. Do not read `accessToken` directly.
 
 #### 2. OSM Notes API v0.6 (`KtorOsmNotesApiClient`)
 Every HTTP request includes `User-Agent: OSM-Voice-Notes-KMP/0.1.0 (https://github.com/nickrsan/osm-voice-notes)`:

@@ -109,10 +109,13 @@ class SyncApprovedNotesUseCase(
             )
         }
 
-        val profile = authStorage.currentProfile.value
-        if (profile == null || profile.accessToken.isBlank()) {
-            AppLog.warn("Upload", "Note $noteId waiting: not signed in")
-            val authMsg = "Sign in to OpenStreetMap to upload approved voice notes."
+        // The note goes to whichever server is selected now, with a sign-in issued by that server.
+        val settings = settingsStorage.settings.value
+        val environment = settings.osmEnvironment
+        val accessToken = authStorage.currentProfile.value?.accessTokenFor(environment)
+        if (accessToken == null) {
+            AppLog.warn("Upload", "Note $noteId waiting: not signed in to ${environment.name}")
+            val authMsg = "Sign in to ${environment.displayName} to upload approved voice notes."
             repository.updateStatus(
                 noteId = noteId,
                 status = NoteStatus.QUEUED_FOR_UPLOAD,
@@ -129,11 +132,10 @@ class SyncApprovedNotesUseCase(
             updatedAt = clock.now()
         )
 
-        val settings = settingsStorage.settings.value
         val targetExistingId = note.targetExistingOsmNoteId
         AppLog.info(
             "Upload",
-            "Uploading note $noteId to ${settings.osmEnvironment.name} " +
+            "Uploading note $noteId to ${environment.name} " +
                 (if (targetExistingId != null) "as a comment on OSM note #$targetExistingId" else "as a new note") +
                 " at ${LogRedaction.coordinates(note.refinedLatitude, note.refinedLongitude)}: " +
                 LogRedaction.noteText(note.editedText)
@@ -142,16 +144,16 @@ class SyncApprovedNotesUseCase(
             osmApiClient.commentOnNote(
                 osmNoteId = targetExistingId,
                 text = note.editedText,
-                accessToken = profile.accessToken,
-                environment = settings.osmEnvironment
+                accessToken = accessToken,
+                environment = environment
             )
         } else {
             osmApiClient.createNote(
                 latitude = note.refinedLatitude,
                 longitude = note.refinedLongitude,
                 text = note.editedText,
-                accessToken = profile.accessToken,
-                environment = settings.osmEnvironment
+                accessToken = accessToken,
+                environment = environment
             )
         }
 

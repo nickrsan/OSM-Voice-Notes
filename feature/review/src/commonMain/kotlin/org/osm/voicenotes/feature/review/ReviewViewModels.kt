@@ -703,10 +703,11 @@ class NoteReviewViewModel(
             return
         }
 
-        val profile = authStorage?.currentProfile?.value
-        if (profile == null || profile.accessToken.isBlank()) {
+        val environment = settingsStorage.settings.value.osmEnvironment
+        val accessToken = authStorage?.currentProfile?.value?.accessTokenFor(environment)
+        if (accessToken == null) {
             _uiState.value = _uiState.value.copy(
-                statusMessage = "Sign in to OpenStreetMap (with write_api scope) to upload tags."
+                statusMessage = "Sign in to ${environment.displayName} (with write_api scope) to upload tags."
             )
             return
         }
@@ -736,8 +737,8 @@ class NoteReviewViewModel(
                 target = target,
                 tagsToApply = tagsToUpload,
                 changesetComment = commentText,
-                accessToken = profile.accessToken,
-                environment = settings.osmEnvironment
+                accessToken = accessToken,
+                environment = environment
             )
 
             changesetResult.onSuccess { uploadedChangeset ->

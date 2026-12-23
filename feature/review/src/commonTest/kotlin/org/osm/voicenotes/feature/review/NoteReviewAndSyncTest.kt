@@ -362,6 +362,54 @@ class NoteReviewAndSyncTest {
         assertEquals(1, osmApiClient.createNoteCalls.size)
     }
 
+    @Test
+    fun aSandboxSignInIsNeverSentToProductionWhenUploadingNotesOrComments() = runTest {
+        repository.upsertNote(createSampleNote(id = "new-note", status = NoteStatus.QUEUED_FOR_UPLOAD))
+        repository.upsertNote(
+            createSampleNote(id = "comment", status = NoteStatus.QUEUED_FOR_UPLOAD)
+                .copy(targetExistingOsmNoteId = 888111L)
+        )
+        // The user signed in on the Sandbox and then selected Production.
+        settingsStorage.updateSettings { it.copy(osmEnvironment = OsmEnvironment.PRODUCTION) }
+
+        val outcomes = syncUseCase.syncAllQueuedNotes(isOnline = true)
+
+        assertTrue(outcomes.all { it is SyncOutcome.RequiresAuthentication })
+        assertEquals(0, osmApiClient.createNoteCalls.size)
+        assertEquals(0, osmApiClient.commentNoteCalls.size)
+        val waiting = repository.getNoteById("new-note")
+        assertEquals(NoteStatus.QUEUED_FOR_UPLOAD, waiting?.status)
+        assertTrue(waiting?.lastErrorMessage.orEmpty().contains(OsmEnvironment.PRODUCTION.displayName))
+        assertTrue(voiceEngine.deletedAudioFilePaths.isEmpty())
+
+        // The sign-in was not thrown away, so it works again on its own server.
+        settingsStorage.updateSettings { it.copy(osmEnvironment = OsmEnvironment.SANDBOX) }
+        val afterSwitchingBack = syncUseCase.syncAllQueuedNotes(isOnline = true)
+
+        assertTrue(afterSwitchingBack.all { it is SyncOutcome.Uploaded })
+        assertEquals(1, osmApiClient.createNoteCalls.size)
+        assertEquals(1, osmApiClient.commentNoteCalls.size)
+    }
+
+    @Test
+    fun aSandboxSignInIsNeverSentToProductionWhenUploadingTags() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        repository.upsertNote(createSampleNote(id = "tags-wrong-server"))
+        settingsStorage.updateSettings { it.copy(osmEnvironment = OsmEnvironment.PRODUCTION) }
+        val viewModel = createViewModel(TestScope(dispatcher))
+        viewModel.loadNote("tags-wrong-server")
+        advanceUntilIdle()
+
+        viewModel.addOrUpdateCustomTag("amenity", "bench")
+        viewModel.uploadSelectedTags(isOnline = true)
+        advanceUntilIdle()
+
+        assertEquals(0, osmElementApiClient.uploadCalls.size)
+        assertTrue(
+            viewModel.uiState.value.statusMessage.orEmpty().contains(OsmEnvironment.PRODUCTION.displayName)
+        )
+    }
+
     private fun createViewModel(scope: TestScope) = NoteReviewViewModel(
         repository = repository,
         osmApiClient = osmApiClient,

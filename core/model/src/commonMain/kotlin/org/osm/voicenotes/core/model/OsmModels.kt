@@ -99,6 +99,14 @@ data class OsmUserProfile(
     val authenticatedAt: Instant
 ) {
     /**
+     * The token to send to the server of [target], or null if this sign-in cannot be used there.
+     * A token is only ever sent to the server that issued it, so requests take it from here
+     * rather than from [accessToken].
+     */
+    fun accessTokenFor(target: OsmEnvironment): String? =
+        accessToken.takeIf { target == environment && it.isNotBlank() }
+
+    /**
      * True if the active OAuth 2.0 token includes `write_api` permission required for
      * opening OSM changesets and uploading tags to `Node`, `Way`, or `Relation` elements.
      */

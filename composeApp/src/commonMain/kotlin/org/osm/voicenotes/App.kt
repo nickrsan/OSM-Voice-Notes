@@ -164,7 +164,7 @@ fun App(
                         val settings by appContainer.settingsViewModel.settings.collectAsState()
                         SettingsScreen(
                             settings = settings,
-                            accountName = authState.currentProfile?.displayName,
+                            accountName = authState.signedInProfile?.displayName,
                             onSelectEnvironment = appContainer.settingsViewModel::setOsmEnvironment,
                             onTogglePostCaptureNotification = appContainer.settingsViewModel::setPostCaptureNotificationEnabled,
                             onUpdateOfflineCacheMegabytes = appContainer.settingsViewModel::setOfflineTileCacheMaxMegabytes,

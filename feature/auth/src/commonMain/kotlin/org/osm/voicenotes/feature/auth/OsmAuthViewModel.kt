@@ -25,8 +25,15 @@ data class OsmAuthUiState(
     val pendingAuthorizationUrl: String? = null,
     val errorMessage: String? = null
 ) {
+    /**
+     * The stored sign-in, if it can be used on the selected server. Only one is stored at a time,
+     * so after switching servers this is null until the user signs in again (or switches back).
+     */
+    val signedInProfile: OsmUserProfile?
+        get() = currentProfile?.takeIf { it.accessTokenFor(activeEnvironment) != null }
+
     val isAuthenticated: Boolean
-        get() = currentProfile != null && currentProfile.accessToken.isNotBlank()
+        get() = signedInProfile != null
 }
 
 /**
